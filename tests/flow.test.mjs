@@ -54,7 +54,7 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     assert.equal(primaryButtons.filter(([, variant]) => variant === 'btn-primary').length, 1, `${lang}: only AegisFlow project button is primary`);
     for (const [, id, markup] of cards) {
       const data = input.data.projects.projects.find((item) => item.id === id);
-      const icon = markup.match(/<h3 class="project-card__title"><a href="([^"]+)"([^>]*)><img class="project-card__icon" src="([^"]+)" alt="" width="22" height="22" decoding="async">([^<]+)<\/a><\/h3>/);
+      const icon = markup.match(/<h2 class="project-card__title"><a href="([^"]+)"([^>]*)><img class="project-card__icon" src="([^"]+)" alt="" width="22" height="22" decoding="async">([^<]+)<\/a><\/h2>/);
       assert.ok(icon, `${id}: icon before title text`);
       assert.equal(icon[4], data.name, `${id}: card title text`);
       assert.equal(icon[3], `/images/icons/${id}.svg?v=${version(input.assets[`images/icons/${id}.svg`].bytes)}`, `${id}: hashed local icon`);
@@ -75,12 +75,14 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
       assert.ok(actual.length >= 3 && actual.length <= 4, `${id}: 3–4 tags`);
       assert.equal((markup.match(/\sclass="tag(?=[\s"])/g) || []).length, actual.length + 1, `${id}: total .tag includes kind`);
       assert.ok(!tags[1].includes('tag--kind'), `${id}: kind is outside tag list`);
-      const meta = markup.match(/<div class="project-card__meta"[^>]*>([\s\S]*?)<\/div>\s*<h3 class="project-card__title">/);
+      const meta = markup.match(/<div class="project-card__meta"[^>]*>([\s\S]*?)<\/div>\s*<h2 class="project-card__title">/);
       assert.ok(meta, `${id}: meta row above title`);
       assert.ok(meta[1].includes(`<span class="tag tag--kind">${data.kind}</span>`), `${id}: kind in meta`);
       assert.ok(!/<div class="project-card__head">/.test(markup), `${id}: no legacy head`);
     }
     assert.equal((home.match(/class="project-card__meta"/g) || []).length, 4);
+    assert.equal((home.match(/<h2\b/g) || []).length, 4, `${lang}: four card headings`);
+    assert.equal((home.match(/<h3\b/g) || []).length, 0, `${lang}: no skipped heading levels`);
     assert.equal((home.match(/data-package-stats=/g) || []).length, 1);
     assert.ok(home.includes(`<h1 class="page-intro__title">${langPrefix ? '开源项目' : 'Projects'}</h1>`));
     assert.ok(!home.includes('Skills Repository ↗') && !home.includes('查看技能源仓 ↗'));
@@ -177,6 +179,13 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
   for (const slug of ['folio-design', 'dev-docs-standards']) assert.ok(outputs['llms.txt'].includes(`https://raw.githubusercontent.com/Ztqing4Agents/Skills/main/skills/${slug}/SKILL.md`));
   const llms = outputs['llms.txt'].toString('utf8');
   assert.ok(!llms.includes('undefined') && !llms.includes('<strong>'));
+  assert.ok(llms.includes('- [AegisFlow](https://ztqing4agents.github.io/aegisflow/): '));
+  assert.ok(llms.includes('  - [Source repository](https://github.com/Ztqing/Aegisflow)\n'));
+  assert.ok(llms.includes('- [dsh-skill-panel](https://github.com/Ztqing4Agents/dsh-skill-panel): '));
+  assert.ok(llms.includes('  - [Source repository](https://github.com/Ztqing4Agents/dsh-skill-panel)\n  - [npm package](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel)\n'));
+  assert.ok(llms.includes('  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design)\n'));
+  assert.ok(llms.includes('  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards)\n'));
+  assert.equal(llms.split('\n').filter((line) => line.startsWith('  - [')).length, 5, 'AegisFlow source and both npm entries and two skill sources remain');
   assert.ok(llms.includes('- [folio-design](https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design):'));
   assert.ok(llms.includes('- [dev-docs-standards](https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards):'));
   const copyJs = outputs['assets/js/copy.js'].toString('utf8');
@@ -232,6 +241,15 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     assert.ok(!/<script\b[^>]*src="[^"]*\/copy\.js[?#"]/.test(outputs[path].toString()), `${path}: no copy script`);
   }
   for (const file of ['index.html', 'zh/index.html', 'aegisflow/index.html', 'zh/aegisflow/index.html', '404.html']) {
+    const head = outputs[file].toString('utf8').match(/<head>([\s\S]*?)<\/head>/)[1];
+    const absoluteImage = `https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(outputs['images/og-preview.jpg'])}`;
+    assert.equal((head.match(/<meta\b[^>]*\sproperty="og:image"[^>]*>/g) || []).length, 1, `${file}: unique og:image`);
+    assert.ok(head.includes(`<meta property="og:image" content="${absoluteImage}">`), `${file}: absolute og:image`);
+    const twitter = head.match(/<meta name="twitter:image" content="([^"]+)">/g);
+    assert.deepEqual(twitter, file === '404.html' ? null : ['<meta name="twitter:image" content="/images/og-preview.jpg">'], `${file}: retains twitter:image behavior`);
+    if (file !== '404.html') {
+      assert.equal((head.match(/<meta property="og:image:(?:width|height|alt)" content="[^"]*">/g) || []).length, 3, `${file}: OG image metadata`);
+    }
     const html = outputs[file].toString('utf8');
     const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag);
     assert.ok(scripts.every((tag) => (tag.match(/<script\b/g) || []).length === 1), `${file}: no nested script tags`);
@@ -338,9 +356,10 @@ test('404 provides both home routes and no canonical; vendor and managed media s
   const data = structuredClone(input.data);
   data.site.ui.en.document_not_found = 'Missing page';
   data.site.ui.zh.document_not_found = '页面未找到';
-  const localized = renderNotFound({ data, lang: 'zh', urls: (key) => key === 'home.en' ? '/' : key === 'home.zh' ? '/zh/' : key === 'images/og-preview.jpg' ? 'https://ztqing4agents.github.io/images/og-preview.jpg' : `/${key}` });
+  const localized = renderNotFound({ data, lang: 'zh', urls: (key, lang, kind) => key === 'home.en' ? '/' : key === 'home.zh' ? '/zh/' : kind === 'absolute-asset' ? 'https://ztqing4agents.github.io/images/og-preview.jpg' : `/${key}` });
   assert.ok(localized.includes('<html lang="zh-CN">'));
   assert.ok(localized.includes('<title>页面未找到</title>'));
+  assert.ok(localized.includes('<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg">'));
   const main404 = localized.match(/<main[\s\S]*?<\/main>/)[0];
   assert.ok(!main404.includes('Missing page'));
   const vendor = JSON.parse(readFileSync(path.join(root, 'folio.json'), 'utf8'));
@@ -350,6 +369,11 @@ test('404 provides both home routes and no canonical; vendor and managed media s
   for (const key of ['console-light.webp', 'console-dark.webp', 'architecture-light.svg', 'architecture-dark.svg', 'demo-30s.gif']) assert.equal(fingerprint(empty[`aegisflow/${key}`]), fingerprint(readFileSync(path.join(root, 'public/aegisflow', key))));
   for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) assert.equal(fingerprint(empty[`images/icons/${key}`]), fingerprint(readFileSync(path.join(root, 'public/images/icons', key))));
   assert.ok(empty['aegisflow/index.html'].toString().includes('<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v='));
+  for (const file of ['index.html', 'zh/index.html', 'aegisflow/index.html', 'zh/aegisflow/index.html', '404.html']) {
+    const image = `https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(encode(empty['images/og-preview.jpg']))}`;
+    assert.ok(finalOutputs({ ...empty, [file]: empty[file].toString().replace('</head>', `<meta property="og:image" content="${image}"></head>`) }, input.assets, { vendor: input.vendor }).errors.some((e) => e.startsWith(`${file}: OG image must be`)), `${file}: reject duplicate`);
+    assert.ok(finalOutputs({ ...empty, [file]: empty[file].toString().replace(`<meta property="og:image" content="${image}">`, '<meta property="og:image" content="/images/og-preview.jpg">') }, input.assets, { vendor: input.vendor }).errors.some((e) => e.startsWith(`${file}: OG image must be`)), `${file}: reject relative path`);
+  }
   assert.equal(empty['assets/js/copy.js'].toString().trim().split('\n').length < 30, true);
   assert.equal(empty['assets/js/theme-boot.js'], undefined);
   const boot = readFileSync(path.join(root, 'src/js/vendor/theme-boot.js'), 'utf8');

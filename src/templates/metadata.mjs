@@ -21,7 +21,7 @@ export function head({ route, lang, data, urls }) {
   <meta name="description" content="${esc(copy.description_not_found)}">
   <meta property="og:title" content="${esc(copy.document_not_found)}">
   <meta property="og:description" content="${esc(copy.description_not_found)}">
-  <meta property="og:image" content="${esc(urls('images/og-preview.jpg', lang, 'asset'))}">
+  <meta property="og:image" content="${esc(urls('images/og-preview.jpg', lang, 'absolute-asset'))}">
   ${link('assets/css/tokens.css', 'stylesheet')}
   ${link('assets/css/base.css', 'stylesheet')}
   ${link('assets/css/site.css', 'stylesheet')}
@@ -64,10 +64,13 @@ export function llmsText({ data, urls }) {
   const entries = data.projects.projects;
   const lines = [`# ${site.org_name}`, '', `> ${site.ui.en.description_home}`, '', '## Projects', ''];
   for (const project of entries) {
-    const action = (kind) => project.actions.find((candidate) => candidate.kind === kind)?.href;
+    const action = (kind) => project.actions.find((candidate) => candidate.kind === kind)?.href?.replace(/\/$/, '');
     const repo = action('code') ?? action('source');
     if (!repo) throw new Error(`Missing upstream link for ${project.id}`);
-    lines.push(`- [${project.name}](${repo}): ${project.summary.en}`);
+    const local = action('project');
+    const mainUrl = local ? urls(`${local}.en`, 'en', 'page') : repo;
+    if (local && mainUrl !== repo && !/^https:\/\//.test(mainUrl)) throw new Error(`Expected absolute project link for ${project.id}`);
+    lines.push(`- [${project.name}](${mainUrl}): ${project.summary.en}`);
     lines.push(`  - [${action('source') ? 'Skill source' : 'Source repository'}](${repo})`);
     if (project.npm_package) lines.push(`  - [npm package](${action('npm')})`);
   }

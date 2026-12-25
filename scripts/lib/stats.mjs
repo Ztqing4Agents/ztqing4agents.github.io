@@ -8,7 +8,6 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 export const isoDate = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) && !Number.isNaN(Date.parse(value));
 export const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
-const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
 
@@ -29,14 +28,16 @@ export function latestPrefixedTag(tags, prefix) {
   for (const tag of tags) {
     if (typeof tag?.name !== 'string' || !tag.name.startsWith(prefix)) continue;
     const suffix = tag.name.slice(prefix.length);
-    const match = SEMVER.exec(suffix);
+    const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(suffix);
     if (!match) continue;
-    if (!best || compareSemver(`v${suffix}`, best) > 0) best = suffix;
+    const version = `v${match[1]}.${match[2]}.${match[3]}`;
+    if (!best || compareSemver(version, best) > 0) best = version;
   }
-  return best && `v${best}`;
+  return best;
 }
 
 function nonempty(value) { return typeof value === 'string' && value.trim() !== ''; }
+const normalizeTag = (tag) => `v${tag}`;
 
 /** The active declaration is fixed by kind, never by field insertion order. */
 export function versionSource(item) {
@@ -178,7 +179,7 @@ function validNpmName(name) {
  * Returns per-field outcomes rather than throwing on remote/cache errors.
  */
 export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
-  const packages = [], releases = new Map(), tagsByKey = new Map();
+  const packages = [], releases = new Map(), tagsByRepo = new Map();
   const add = (key, value) => { if (!key.includes(value)) key.push(value); };
   for (const item of manifests) {
     if (!isObject(item)) continue;
@@ -191,25 +192,15 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     if (source.type === 'npm_package' && typeof source.key === 'string') add(packages, source.key);
     if (source.type === 'github_release' && !releases.has(source.key)) releases.set(source.key, source.repo);
     if (source.type === 'github_tag_prefix') {
-      if (!tagsByKey.has(source.key)) {
-        tagsByKey.set(source.key, { ...source, prefixes: [], byPrefix: new Map() });
-      }
-      add(tagsByKey.get(source.key).prefixes, source.prefix);
-      const prefixKey = `github:${source.repo}#${source.prefix}`;
+      if (!tagsByRepo.has(source.repo)) tagsByRepo.set(source.repo, []);
+      add(tagsByRepo.get(source.repo), source.prefix);
     }
   }
   const current = now instanceof Date ? now.toISOString() : String(now);
   if (!isoDate(current)) return { ok: false, updated: {}, errors: ['Invalid clock'], written: false };
   const day = current.slice(0, 10);
   const outcomes = {};
-  for (const [groupKey, source] of [...tagsByKey.entries()]) {
-    outcomes[groupKey] = { prefixes: new Map() };
-    for (const prefix of source.prefixes) {
-      const key = `github:${source.repo}#${prefix}`;
-      if (!own(outcomes, key)) outcomes[key] = { version: {} };
-      outcomes[groupKey].prefixes.set(key, outcomes[key]);
-    }
-  }
+  for (const [repo, prefixes] of tagsByRepo) for (const prefix of prefixes) outcomes[`github:${repo}#${prefix}`] = { version: {} };
   let previous, cacheUsable = true, protectedBytes = null;
   try {
     let source;
@@ -246,11 +237,11 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
   }
 
   const githubHeaders = () => ({ Accept: 'application/vnd.github+json', 'User-Agent': 'ztqing4agents-site/1.0.0', ...(nonempty(githubToken) ? { Authorization: `Bearer ${githubToken.trim()}` } : {}) });
-  const getVersion = async ({ type, key, repo, prefix, prefixes = [] }) => {
+  const getVersion = async ({ type, key, repo }) => {
     if (type === 'npm_package') {
       if (!validNpmName(key)) throw new Error('Invalid npm package name');
       const { status, value } = await getJson(`https://registry.npmjs.org/${encodeURIComponent(key)}/latest`);
-      if (status !== 200 || value.name !== key || typeof value.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value.version)) throw new Error('Invalid version response');
+      if (status !== 200 || !isObject(value) || value.name !== key || typeof value.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value.version)) throw new Error('Invalid version response');
       return value.version;
     }
     if (type === 'github_release') {
@@ -259,24 +250,17 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
       if (release.status === 404) {
         const tags = await getJson(`${base}tags?per_page=1`, githubHeaders());
         if (tags.status !== 200 || !Array.isArray(tags.value) || tags.value.length === 0) throw new Error('No tags available');
-        // A fallback without a version is still a valid v-prefixed tag.
-        if (!nonempty(tags.value[0]?.name)) throw new Error('Invalid tag response');
-        return tags.value[0].name;
+        const tagName = tags.value[0]?.name;
+        if (!nonempty(tagName)) throw new Error('Invalid tag response');
+        return normalizeTag(tagName.replace(/^v+/, ''));
       }
-      if (release.status !== 200 || typeof release.value.tag_name !== 'string' || !nonempty(release.value.tag_name)) throw new Error('Invalid release response');
-      return release.value.tag_name;
+      if (release.status !== 200 || !isObject(release.value) || !nonempty(release.value.tag_name)) throw new Error('Invalid release response');
+      return normalizeTag(release.value.tag_name.replace(/^v+/, ''));
     }
     const url = `https://api.github.com/repos/${repo}/tags?per_page=100`;
     const { status, value } = await getJson(url, githubHeaders());
     if (status !== 200 || !Array.isArray(value)) throw new Error(`Invalid tags response from ${url} (${status})`);
-    if (prefixes && prefixes.length) {
-      const matched = prefixes.map((tagPrefix) => ({ tagPrefix, version: latestPrefixedTag(value, tagPrefix.split('#').pop()) }));
-      if (matched.some(({ version }) => version === null)) throw new Error('No matching version tag');
-      return matched;
-    }
-    const result = latestPrefixedTag(value, prefix);
-    if (!result) throw new Error('No matching version tag');
-    return result;
+    return value;
   };
 
   const success = {};
@@ -292,7 +276,7 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
       for (const range of splitDateRange('2026-01-01', day)) {
         const { status, value: data } = await getJson(`https://api.npmjs.org/downloads/point/${range.start}:${range.end}/${encodeURIComponent(name)}`);
         if (status !== 200) throw new Error(`HTTP ${status}`);
-        if (data.package !== name || data.start !== range.start || data.end !== range.end || !isCount(data.downloads) || !Number.isSafeInteger(total + data.downloads)) throw new Error('Invalid downloads response');
+        if (!isObject(data) || data.package !== name || data.start !== range.start || data.end !== range.end || !isCount(data.downloads) || !Number.isSafeInteger(total + data.downloads)) throw new Error('Invalid downloads response');
         total += data.downloads;
       }
       outcomes[name].downloads = { ok: true };
@@ -313,31 +297,28 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
       log(`[stats] ${key}.version: ${error.message}; keeping any valid cached value`);
     }
   }
-  const tagGroups = Array.from(tagsByKey.entries());
-  const tagResults = [];
-  for (const [groupKey, group] of tagGroups) {
-    const prefixes = Array.from(outcomes[groupKey].prefixes.keys());
+  for (const [repo, prefixes] of tagsByRepo) {
+    let tags = null, error = null;
     try {
-      const matches = await getVersion({ type: 'github_tag_prefix', repo: group.repo, prefixes });
-      tagResults.push({ groupKey, group, matches });
-    } catch (error) { tagResults.push({ groupKey, group, error }); }
-  }
-  for (const result of tagResults) {
-    const { groupKey, group, matches, error } = result || {};
-    const state = outcomes[groupKey];
-    if (!(state.prefixes instanceof Map)) continue;
-    // One request covers every prefix on the same repo, but every published
-    // prefix still has its own independently valid cache scalar and outcome.
-    if (!error) {
-      for (const match of matches) {
-        const { tagPrefix, version } = match;
-        const key = tagPrefix.includes(':') ? tagPrefix : `github:${group.repo}#${tagPrefix}`;
-        success[key] = { version };
-        state.prefixes.get(key).version = { ok: true };
+      tags = await getVersion({ type: 'github_tag_prefix', repo });
+    } catch (caught) {
+      error = caught;
+    }
+    for (const prefix of prefixes) {
+      const key = `github:${repo}#${prefix}`;
+      if (error) {
+        outcomes[key].version = { ok: false, error: error.message };
+        log(`[stats] ${key}.version: ${error.message}; keeping any valid cached value`);
+        continue;
       }
-    } else for (const prefixKey of Array.from(state.prefixes.keys())) {
-      outcomes[prefixKey].version = { ok: false, error: error.message };
-      log(`[stats] ${prefixKey}.version: ${error.message}; keeping any valid cached value`);
+      const version = latestPrefixedTag(tags, prefix);
+      if (!version) {
+        outcomes[key].version = { ok: false, error: 'No matching version tag' };
+        log(`[stats] ${key}.version: No matching version tag; keeping any valid cached value`);
+        continue;
+      }
+      success[key] = { version };
+      outcomes[key].version = { ok: true };
     }
   }
   const next = mergeStats(previous, success, current);

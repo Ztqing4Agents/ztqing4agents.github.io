@@ -29,7 +29,7 @@ export function renderCard(entry, { lang, ui, urls, stats }) {
   const icon = `<img class="project-card__icon" src="${esc(urls(entry.icon, lang, 'asset'))}" alt="" width="22" height="22" decoding="async">`;
   return `<article class="project-card" data-card-id="${esc(entry.id)}">
     ${meta}
-    <h3 class="project-card__title"><a href="${esc(mainUrl)}"${externalTitle}>${icon}${esc(entry.name)}</a></h3>
+    <h2 class="project-card__title"><a href="${esc(mainUrl)}"${externalTitle}>${icon}${esc(entry.name)}</a></h2>
     <p class="project-card__summary">${trustedText(entry.summary[lang])}</p>
     ${renderTags(entry, lang)}
     ${renderActions(entry, lang, ui, urls)}

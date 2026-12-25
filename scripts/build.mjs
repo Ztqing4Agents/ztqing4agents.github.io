@@ -15,6 +15,7 @@ import { commit } from './lib/dist.mjs';
 export function createRenderer(inputs) {
   const { statsCache } = inputs;
   const assets = Object.fromEntries(Object.entries(inputs.assets).filter(([key]) => key !== 'assets/js/theme-boot.js'));
+  const assetBase = Object.fromEntries(Object.entries(assets).map(([key, value]) => [`/${key}`, `/${key}?v=${sha(encode(value.bytes)).slice(0, 8)}`]));
   const boot = inputs.vendor?.['js/theme-boot.js']?.bytes;
   if (!boot) throw new Error('Managed theme boot is missing from the pinned vendor snapshot');
   delete assets['assets/js/theme-boot.js'];
@@ -29,7 +30,13 @@ export function createRenderer(inputs) {
   const urls = (key, lang, kind) => {
     if (kind === 'sitemap') return `${siteUrl}/sitemap.xml`;
     if (kind === 'asset') return `${siteUrl}/${key.replace(/^\//, '')}`;
-    if (['page', 'link', 'route'].includes(kind)) return urlsFor({ routes: canonicalRoutes, assets: {}, basePath: siteUrl, absolute: kind === 'route' })(key, lang, kind);
+    if (kind === 'absolute-asset') {
+      const pathname = key.replace(/^\//, '');
+      const fingerprint = assetBase[`/${pathname}`];
+      if (!fingerprint) throw new Error(`Unknown asset: ${key}`);
+      return `${siteUrl}${fingerprint}`;
+    }
+    if (['page', 'link', 'route'].includes(kind)) return urlsFor({ routes: canonicalRoutes, assets: {}, basePath: siteUrl, absolute: kind !== 'link' })(key, lang, kind);
     if (key === 'site.links.aegisflow') return data.site.links.aegisflow;
     if (key === 'site.links.skills') return data.site.links.skills;
     return key;
@@ -40,7 +47,6 @@ export function createRenderer(inputs) {
     return { page, fields: [['en', siteUrl + canonicalRoutes[`${route}.en`]], ['zh-CN', siteUrl + canonicalRoutes[`${route}.zh`]], ['x-default', siteUrl + canonicalRoutes[`${route}.en`]]] };
   };
   const outputs = {};
-  const assetBase = Object.fromEntries(Object.entries(assets).map(([key, value]) => [`/${key}`, `/${key}?v=${sha(encode(value.bytes)).slice(0, 8)}`]));
   for (const lang of ['en', 'zh']) {
     const shared = data;
     const renderUrls = (key, locale, kind) => {
@@ -81,7 +87,7 @@ export function createRenderer(inputs) {
     }
   }
   for (const [file, text] of siteExtras(data, (key, lang, kind) => kind === 'route' ? `${siteUrl}${canonicalRoutes[key]}` : urls(key, lang, kind))) outputs[file] = text;
-  const notFound = renderNotFound({ data, lang: 'en', urls: (key, lang, kind) => key === 'home.en' ? '/' : key === 'home.zh' ? '/zh/' : kind === 'asset' ? `/${key}` : urls(key, lang, kind) });
+  const notFound = renderNotFound({ data, lang: 'en', urls: (key, lang, kind) => kind === 'absolute-asset' ? urls(key, lang, kind) : key === 'home.en' ? '/' : (key === 'home.zh' ? '/zh/' : kind === 'asset' ? `/${key}` : key) });
   outputs['404.html'] = versionDocument(notFound.replace('<script>theme-boot</script>', () => `<script>${boot.toString('utf8')}</script>`), assets);
   outputs['stats.json'] = `${JSON.stringify({ schema: 1, packages: stats }, null, 2)}\n`;
   for (const [key, entry] of Object.entries(assets).sort(([a], [b]) => a < b ? -1 : 1)) outputs[key] = entry.bytes;

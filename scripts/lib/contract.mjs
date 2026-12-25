@@ -321,7 +321,9 @@ export function finalOutputs(outputs, assets = {}, options = {}) {
         const actual = alternates.map((match) => [match[1], match[2]]);
         if (actual.length !== 3 || new Set(actual.map(([locale]) => locale)).size !== 3 || expected.some(([locale, url]) => !actual.some(([l, href]) => l === locale && href === url))) errors.push(`${file}: exactly one en, zh-CN and x-default URL per locale group required`);
       }
-      if (file !== '404.html' && !data.includes(`<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(encode(assets['images/og-preview.jpg']?.bytes))}">`)) errors.push(`${file}: OG image hash mismatch`);
+      const images = [...data.matchAll(/<meta\s+property="og:image"\s+content="([^"]*)">/g)].map((match) => match[1]);
+      const absoluteImage = `https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(encode(assets['images/og-preview.jpg']?.bytes))}`;
+      if (images.length !== 1 || images[0] !== absoluteImage) errors.push(`${file}: OG image must be the unique absolute URL with a matching hash`);
       if (/<script[^>]+\bsrc="[^"]*theme-boot[^"]*"/i.test(data)) errors.push(`${file}: theme-boot must be inline, never a script asset`);
       if (outputs['assets/js/theme-boot.js'] || /\/assets\/js\/theme-boot\.js/.test(data)) errors.push(`${file}: unexpected theme-boot client reference`);
       const externalScript = /<script\b[^>]*\bsrc="(?:https?:\/\/|\/\/)[^"]+"/i;

@@ -21,7 +21,7 @@ npm run check            # 校验数据契约与锁定资源
 npm run build            # 离线构建到 dist/
 ```
 
-`npm run stats` 刷新 `.cache/stats.json` 中声明的 npm 版本与下载量、GitHub Release 版本及带前缀的 Skill tag 版本。GitHub Release 无正式发布时回退到最近 tag；可选 `GITHUB_TOKEN` 用于认证。取数每请求 3 秒超时，失败时保留旧值，不阻断后续来源。构建仅读取本地缓存，可离线运行；`dist/` 不纳入版本控制。
+`npm run stats` 刷新 `.cache/stats.json` 中声明的 npm 版本与下载量、GitHub Release 版本及带前缀的 Skill tag 版本。GitHub Release 无正式发布时回退到最近 tag，版本号统一为单 `v` 前缀；可选 `GITHUB_TOKEN` 用于认证。取数每请求 3 秒超时，失败时保留旧值，不阻断后续来源。同一仓库的多个 tag 前缀共用一次请求，各前缀独立校验、记录结果并保留自己的缓存。构建仅读取本地缓存，可离线运行；`dist/` 不纳入版本控制。
 
 ## folio-design 同步
 

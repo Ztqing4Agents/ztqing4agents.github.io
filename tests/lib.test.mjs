@@ -369,7 +369,7 @@ test('prefixed GitHub tags use per_page=100, one repo scan, isolated cache keys 
     if (url.startsWith('https://api.npmjs.org/downloads/point/')) return response({ package: name, start: '2026-01-01', end: '2026-12-25', downloads: 3362 });
     throw Error(`unexpected ${url}`);
   } });
-  assert.equal(calls, 4, 'one release request, its fallback, and one skill tag scan');
+  assert.equal(calls, 3, 'one release request, its fallback, and one skill tag scan');
   assert.ok(result.written, JSON.stringify(result.outcomes));
   const found = JSON.parse(readFileSync(file, 'utf8')).packages;
   assert.equal(found['github:Ztqing4Agents/Skills#folio-design/v'].version.value, 'v1.10.0');
@@ -380,6 +380,75 @@ test('prefixed GitHub tags use per_page=100, one repo scan, isolated cache keys 
   assert.ok(!html.includes('Ztqing/Aegisflow/releases" target="_blank" rel="noopener noreferrer">v'));
   assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#folio-design/v"`) && html.includes('>v1.10.0</a>'));
   assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#dev-docs-standards/v"`) && html.includes('>v1.9.2</a>'));
+});
+
+test('same-repo prefixes share one tag scan and keep successes isolated from missing prefixes', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'tags-isolated-'));
+  const file = path.join(dir, 'stats.json');
+  const manifests = [
+    { github_tag_prefix: { repo: 'example/shared-tags', prefix: 'present/v' } },
+    { github_tag_prefix: { repo: 'example/shared-tags', prefix: 'missing/v' } },
+    { github_tag_prefix: { repo: 'example/shared-tags', prefix: 'present/v' } },
+  ];
+  const presentKey = 'github:example/shared-tags#present/v';
+  const missingKey = 'github:example/shared-tags#missing/v';
+  const oldMissing = { version: { value: 'v1.4.0', fetchedAt: '2026-12-24T00:00:00.000Z' } };
+  writeFileSync(file, JSON.stringify({ schema: 1, packages: { [missingKey]: oldMissing, other: { custom: true } } }));
+  const scans = [];
+  const headersSeen = [];
+  const result = await fetchStats({ manifests, cachePath: file, now, githubToken: 'synthetic-token', request: async (url, { headers }) => {
+    scans.push(url);
+    headersSeen.push(headers);
+    return response([{ name: 'present/v1.2.9' }, { name: 'present/v1.10.0' }, { name: 'present/v1.11.0-beta.1' }]);
+  } });
+  assert.deepEqual(scans, ['https://api.github.com/repos/example/shared-tags/tags?per_page=100']);
+  assert.equal(headersSeen[0]['User-Agent'], 'ztqing4agents-site/1.0.0');
+  assert.equal(headersSeen[0].Authorization, 'Bearer synthetic-token');
+  assert.ok(result.written);
+  assert.deepEqual(result.updated, { [presentKey]: { version: 'v1.10.0' } });
+  assert.equal(result.outcomes[presentKey].version.ok, true);
+  assert.deepEqual(result.outcomes[missingKey].version, { ok: false, error: 'No matching version tag' });
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages;
+  assert.deepEqual(saved[presentKey], { version: { value: 'v1.10.0', fetchedAt: now.toISOString() } });
+  assert.deepEqual(saved[missingKey], oldMissing);
+  assert.deepEqual(saved.other, { custom: true });
+  assert.ok(inspectCache(JSON.parse(readFileSync(file, 'utf8'))).valid);
+});
+
+test('release payload shape validation and tag normalization keep existing cache intact', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-shape-'));
+  const file = path.join(dir, 'stats.json');
+  const source = { github_release: 'Ztqing/Aegisflow' };
+  const old = { schema: 1, packages: { [source.github_release]: { version: { value: 'v2.3.0', fetchedAt: now.toISOString() } } } };
+  const prior = JSON.stringify(old);
+  writeFileSync(file, prior);
+  for (const value of [null, [], ['v2.4.0'], 'v2.4.0', {}, { tag_name: null }, { tag_name: [] }, { tag_name: '   ' }]) {
+    const result = await fetchStats({ manifests: [source], cachePath: file, now, request: async (url) => {
+      assert.ok(url.endsWith('/releases/latest'));
+      return response(value);
+    } });
+    assert.equal(result.outcomes[source.github_release].version.ok, false, JSON.stringify(value));
+    assert.equal(result.outcomes[source.github_release].version.error, 'Invalid release response');
+    assert.equal(result.written, false);
+    assert.equal(readFileSync(file, 'utf8'), prior);
+  }
+  for (const [tagName, expected] of [['v2.4.0', 'v2.4.0'], ['2.4.0', 'v2.4.0'], ['vv2.4.0', 'v2.4.0'], ['vvv2.4.0', 'v2.4.0'], ['v2.5.0-rc.1', 'v2.5.0-rc.1'], ['2.5.0-rc.1', 'v2.5.0-rc.1']]) {
+    for (const fallback of [false, true]) {
+      const body = fallback ? [{ name: tagName }] : { tag_name: tagName };
+      const target = path.join(dir, `normalized-${expected}-${fallback}.json`);
+      const result = await fetchStats({ manifests: [source], cachePath: target, now, request: async (url) => {
+        if (!fallback) return response(body);
+        return url.endsWith('/tags?per_page=1') ? response(body) : response({ message: 'not found' }, false, 404);
+      } });
+      assert.equal(result.outcomes[source.github_release].version.error, undefined, `${tagName}/${fallback}: ${JSON.stringify(result)}`);
+      assert.deepEqual(result.updated, { [source.github_release]: { version: expected } });
+      assert.deepEqual(JSON.parse(readFileSync(target, 'utf8')).packages, { [source.github_release]: { version: { value: expected, fetchedAt: now.toISOString() } } });
+    }
+  }
+  const emptyFallback = await fetchStats({ manifests: [source], cachePath: file, now, request: async (url) => url.endsWith('/releases/latest') ? response({}, false, 404) : response([{ name: '' }]) });
+  assert.equal(emptyFallback.outcomes[source.github_release].version.error, 'Invalid tag response');
+  assert.equal(emptyFallback.written, false);
+  assert.equal(readFileSync(file, 'utf8'), prior);
 });
 
 test('no network or missing cache builds identical bytes and stdout stays quiet offline', async () => {
@@ -414,7 +483,7 @@ test('no network or missing cache builds identical bytes and stdout stays quiet 
       throw new Error('offline');
     } });
     assert.equal(cli.written, true);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 1, 'missing dev-docs version does not rescan the shared repo');
     process.env.STATS_CACHE_PATH = path.join(b, 'stats.json');
     const affected = parsePrepare(b);
     const beforeStats = affected.statsCache;

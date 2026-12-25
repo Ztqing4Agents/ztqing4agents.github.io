@@ -70,7 +70,7 @@ export function renderChrome({ site, lang, // `page` selects only the existing r
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="${og[0]}">
 <link rel="canonical" href="${canonical[0]}">${alternates.map(([locale, href]) => `\n<link rel="alternate" hreflang="${locale}" href="${href}">`).join('')}
-<meta property="og:image" content="${og[0]}">${(feature ? [asset('assets/css/tokens.css'), asset('assets/css/base.css'), asset('assets/css/paper.css'), asset('assets/css/project-page.css')] : [asset('assets/css/tokens.css'), asset('assets/css/base.css'), asset('assets/css/card-grid.css'), asset('assets/css/site.css')]).map((href) => `\n<link rel="stylesheet" href="${href}">`).join('')}
+${(feature ? [asset('assets/css/tokens.css'), asset('assets/css/base.css'), asset('assets/css/paper.css'), asset('assets/css/project-page.css')] : [asset('assets/css/tokens.css'), asset('assets/css/base.css'), asset('assets/css/card-grid.css'), asset('assets/css/site.css')]).map((href) => `<link rel="stylesheet" href="${href}">\n`).join('')}
 </head>
 <body id="top">
   <a class="skip-link" href="#main">${esc(ui.skip)}</a>
@@ -84,6 +84,6 @@ export function renderChrome({ site, lang, // `page` selects only the existing r
 </html>
 `.trimEnd();
   return { partial, close, headRest: `${alternates.map(([locale, href]) => `<link rel="alternate" hreflang="${locale}" href="${href}">`).join('\n  ')}
-  <meta property="og:image" content="${og[0]}"></head>
+</head>
 </html>` };
 }
