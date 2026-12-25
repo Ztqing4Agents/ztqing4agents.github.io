@@ -1,6 +1,6 @@
 projects:
   - id: aegisflow
-    name: AegisFlow Runtime
+    name: AegisFlow
     kind: Runtime
     summary:
       zh: "<strong>高可靠通用多智能体运行时</strong>，把前置硬校验、Saga 逆序回滚、HITL 审批、双时态记忆与可逆上下文压缩下沉到执行层。"

@@ -7,8 +7,11 @@ function caption(summary, lang) {
 }
 function themedImage(ref, alt, urls, lang) {
   const surface = ref.kind === 'lightbox' ? ' data-lightbox-surface="theme"' : '';
-  return `<img class="theme-img--light" src="${esc(urls(ref.light, lang, 'asset'))}" alt="${esc(alt)}" width="1600" height="1000" decoding="async"${surface}>
-        <img class="theme-img--dark" src="${esc(urls(ref.dark, lang, 'asset'))}" alt="${esc(alt)}" width="1600" height="1000" decoding="async"${surface}>`;
+  // Console previews use the architecture SVG's 1160x578 viewBox; the console
+  // WebP itself remains 1600x1000. `ref.kind` is 'lightbox' for both.
+  const size = ref.light.endsWith('.svg') ? ' width="1160" height="578"' : ' width="1600" height="1000"';
+  return `<img class="theme-img--light" src="${esc(urls(ref.light, lang, 'asset'))}" alt="${esc(alt)}"${size} decoding="async"${surface}>
+        <img class="theme-img--dark" src="${esc(urls(ref.dark, lang, 'asset'))}" alt="${esc(alt)}"${size} decoding="async"${surface}>`;
 }
 export function renderFeature({ data, urls, lang }) {
   const { site, aegisflow: feature } = data, ui = site.ui[lang], a = feature;
@@ -82,7 +85,7 @@ export function renderFeature({ data, urls, lang }) {
       <section class="paper-section feature-quickstart" id="quick-start" aria-labelledby="quickstart-title">
         <div class="quickstart-head">
           <h2 id="quickstart-title">${esc(ui.quick_title)}</h2>
-          ${renderCopyButton(ui.quick_copy_label, 'quick-copy-feedback').replace('data-copy-state="idle"', 'data-copy-state="idle" data-copy-success="' + esc(ui.copy_success) + '" data-copy-error="' + esc(ui.copy_error) + '"')}
+          ${renderCopyButton(ui.quick_copy_label, 'quick-copy-feedback', ui)}
         </div>
         <div class="quickstart-bar"><code data-copy-text class="quickstart-code">${feature.quickStart.commands.split('\n').map((line) => `<span class="code-line">${esc(line)}</span>`).join('\n')}</code></div>
         <span id="quick-copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></span>

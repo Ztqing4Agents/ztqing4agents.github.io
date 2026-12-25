@@ -14,13 +14,13 @@ ui:
     description_home: Open-source runtime infrastructure and reusable Agent Skills, with projects you can inspect, run and improve.
     document_feature: AegisFlow — A Reliable General-Purpose Multi-Agent Runtime
     description_feature: AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.
-    document_not_found: Page not found — Ztqing4Agents
+    document_not_found: Page Not Found
     description_not_found: The requested page could not be found. Return to the English or Chinese home page.
-    page_intro_title: Open-source projects and Agent Skills.
+    page_intro_title: Open-source projects and Agent Skills
     page_intro_subtitle: Runtime infrastructure and reusable tools for working with AI agents.
     projects_title: Projects
     skills_title: Agent Skills
-    skills_more: Skills Repository ↗
+    skills_more: Skills Repository
     skip: Skip to main content
     brand_home: Ztqing4Agents home
     header_links_label: External links
@@ -83,18 +83,18 @@ ui:
     description_home: 开源运行时基础设施与可复用的 Agent Skills，提供可检查、可运行、可持续改进的项目。
     document_feature: AegisFlow — 高可靠通用多智能体运行时
     description_feature: AegisFlow 将前置校验、Saga 补偿、人工审批、双时态记忆与可逆上下文压缩集成到运行时。
-    document_not_found: 页面未找到 — Ztqing4Agents
+    document_not_found: Page Not Found
     description_not_found: 未找到所请求的页面，可返回中文或英文主页。
-    page_intro_title: 开源项目与 Agent Skills。
+    page_intro_title: 开源项目与 Agent Skills
     page_intro_subtitle: 面向 AI Agent 协作的运行时基础设施与可复用工具。
     projects_title: 开源项目
     skills_title: 技能目录
-    skills_more: 查看技能源仓 ↗
+    skills_more: 查看技能源仓
     skip: 跳到主要内容
     brand_home: Ztqing4Agents 主页
     header_links_label: 外部链接
     github: GitHub
-    homepage: 主页
+    homepage: 个人主页
     language_switch: EN
     language_href: zh
     language_title: "Switch to English"
@@ -106,8 +106,8 @@ ui:
     copyright: © 2026 Ztqing4Agents
     top: 返回顶部
     action_project: 项目主页
-    action_code: 源代码
-    action_releases: 发布版本
+    action_code: 代码
+    action_releases: 版本发布
     action_npm: npm
     action_skillhub: SkillHub
     action_source: 技能源码

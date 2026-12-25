@@ -1,6 +1,6 @@
 import { esc } from './html.mjs';
 import { asset, internal } from '../../scripts/lib/links.mjs';
-import { mark, northEast, north } from './marks.mjs';
+import { mark, northEast, north, FAVICON_DATA_URI } from './marks.mjs';
 
 export function renderThemeToggle(ui) {
   return `<button type="button" class="theme-toggle" data-theme-toggle data-theme-preference="system" data-label-system="${esc(ui.theme_system)}" data-label-light="${esc(ui.theme_light)}" data-label-dark="${esc(ui.theme_dark)}" title="${esc(ui.theme_system)}" aria-label="${esc(ui.theme_system)}">
@@ -10,8 +10,10 @@ export function renderThemeToggle(ui) {
         </button>`;
 }
 
-export function renderCopyButton(label, id) {
-  return `<button type="button" data-copy-button aria-label="${esc(label)}" title="${esc(label)}" aria-describedby="${esc(id)}" data-copy-state="idle" data-copy-feedback-idle="${esc(label)}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`;
+export function renderCopyButton(label, id, ui = {}) {
+  const success = ui.copy_success !== undefined ? ` data-copy-success="${esc(ui.copy_success)}"` : '';
+  const error = ui.copy_error !== undefined ? ` data-copy-error="${esc(ui.copy_error)}"` : '';
+  return `<button type="button" data-copy-button aria-label="${esc(label)}" title="${esc(label)}" aria-describedby="${esc(id)}" data-copy-state="idle" data-copy-feedback-idle="${esc(label)}"${success}${error}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`;
 }
 
 export function renderChrome({ site, lang, // `page` selects only the existing route; no new navigation entries.
@@ -24,15 +26,15 @@ export function renderChrome({ site, lang, // `page` selects only the existing r
   const alternateLocale = alternate === 'zh' ? 'zh-CN' : 'en';
   const header = `<header class="site-header">
     <div class="container header-inner">
-      <div class="header-left"${feature ? '' : ' hidden'}>
-        <a class="brand${feature ? '' : ' brand--home'}" href="${home}#top"${section ? ` aria-label="${esc(ui.brand_home)}"` : ''}>${mark()}<span class="brand-name">${esc(site.org_name)}</span>${section ? `<span class="brand-sep" aria-hidden="true">/</span><span class="brand-page">${esc(section)}</span>` : ''}</a>
+      <div class="header-left">
+        <a class="brand brand--home" href="${home}#top"${section ? ` aria-label="${esc(ui.brand_home)}"` : ''}>${mark()}<span class="brand-name">${esc(site.org_name)}</span></a>${section ? `<span class="brand-sep" aria-hidden="true">/</span><span class="brand-page">${esc(section)}</span>` : ''}${feature ? '' : `
         <nav class="header-links" aria-label="${esc(ui.header_links_label)}">
           <a href="https://github.com/Ztqing4Agents" target="_blank" rel="noopener noreferrer">${esc(ui.github)}${northEast}</a>
           <a href="https://ztqing.github.io${lang === 'zh' ? '/zh' : ''}/" target="_blank" rel="noopener noreferrer">${esc(ui.homepage)}${northEast}</a>
-        </nav>
+        </nav>`}
       </div>
       <div class="header-tools">
-        ${section ? `<a class="lang-toggle" href="{{lang:${alternate}}}" hreflang="${alternateLocale}" lang="${alternateLocale}" data-lang-toggle data-target-base="{{lang:${alternate}}}" title="${esc(ui.language_title)}" aria-label="${esc(ui.language_title)}">${esc(ui.language_switch)}</a>` : target ? `<a class="lang-toggle" href="${target}?nav=[asset:assets/js/language.js]" hreflang="${alternateLocale}" lang="${alternateLocale}" data-lang-toggle data-target-base="${target}?nav=[asset:assets/js/language.js]" title="${esc(ui.language_title)}" aria-label="${esc(ui.language_title)}">${esc(ui.language_switch)}</a>` : ''}
+        ${section ? `<a class="lang-toggle" href="{{lang:${alternate}}}" hreflang="${alternateLocale}" lang="${alternateLocale}" data-lang-toggle data-target-base="{{lang:${alternate}}}" title="${esc(ui.language_title)}" aria-label="${esc(ui.language_title)}">${esc(ui.language_switch)}</a>` : target ? `<a class="lang-toggle" href="${target}" hreflang="${alternateLocale}" lang="${alternateLocale}" data-lang-toggle data-target-base="${target}" title="${esc(ui.language_title)}" aria-label="${esc(ui.language_title)}">${esc(ui.language_switch)}</a>` : ''}
         ${renderThemeToggle(ui)}
       </div>
     </div>
@@ -52,6 +54,7 @@ export function renderChrome({ site, lang, // `page` selects only the existing r
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FFFFFF">
   <script>theme-boot</script>
+  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
   <title>${pageTitle}</title>
   <meta name="description" content="${descriptionAttr}">
   <meta property="og:type" content="website">

@@ -32,6 +32,11 @@ jobs:
         env:
           FOLIO_TAG: ${{ github.event.client_payload.tag || inputs.tag }}
         run: env FOLIO_TAG="$FOLIO_TAG" bash -e -c 'node scripts/sync-folio.mjs "$FOLIO_TAG" && npm run check && npm run build'
+      - name: Read synced folio tag
+        id: folio
+        run: |
+          TAG="$(node -p "JSON.parse(require('node:fs').readFileSync('folio.json', 'utf8')).tag")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - uses: peter-evans/create-pull-request@v7
         id: cpr
         with:
@@ -50,9 +55,9 @@ jobs:
             src/js/vendor/to-top.js
             src/js/vendor/lightbox.js
             src/js/vendor/language.js
-          title: "style: sync folio-design v1.2.8"
-          commit-message: "chore: sync folio-design v1.2.8"
-          body: "Verified the pinned nine-file folio-design v1.2.8 release with the offline check and build before opening this pull request."
+          title: "style: sync folio-design to ${{ steps.folio.outputs.tag }}"
+          commit-message: "chore: sync folio-design to ${{ steps.folio.outputs.tag }}"
+          body: "Verified the pinned nine-file folio-design ${{ steps.folio.outputs.tag }} release with the offline check and build before opening this pull request."
       - name: Auto-merge pull request
         if: steps.cpr.outputs.pull-request-number != ''
         env:

@@ -1,5 +1,6 @@
 /** Static human and machine discovery; 404 deliberately has no canonical. */
 import { esc } from './html.mjs';
+import { FAVICON_DATA_URI } from './marks.mjs';
 import { pages } from '../../scripts/lib/links.mjs';
 
 export function head({ route, lang, data, urls }) {
@@ -14,6 +15,7 @@ export function head({ route, lang, data, urls }) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FFFFFF">
   <script>theme-boot</script>
+  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
   <title>${esc(site.ui.en.document_not_found)}</title>
   <meta name="description" content="${esc(site.ui.en.description_not_found)}">
   <meta property="og:title" content="${esc(site.ui.en.document_not_found)}">
@@ -35,7 +37,7 @@ export function head({ route, lang, data, urls }) {
       <a class="btn btn-secondary" href="${esc(urls('home.zh', lang, 'page'))}" lang="zh-CN">${esc(site.ui.zh.notfound_zh)}</a>
     </div>
   </main>
-  ${['theme.js', 'to-top.js', 'language.js'].map((name) => `<script src="${urls(`assets/js/${name}`, lang, 'asset')}" defer></script>`).join('\n  ')}
+  <script src="${urls('assets/js/theme.js', lang, 'asset')}" defer></script>
 </body>
 </html>
 `;

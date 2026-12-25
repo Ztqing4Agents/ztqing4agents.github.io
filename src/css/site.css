@@ -1,5 +1,4 @@
 /* Organization layout and shared controls. FOLIO remains the source of tokens. */
-.project-card__meta { justify-content: flex-end; }
 .home-intro { padding-bottom: clamp(1.5rem, 3vw, 2rem); }
 .home-section { padding-top: clamp(2rem, 4vw, 2.75rem); }
 .home-section--skills { padding-bottom: clamp(3rem, 6vw, 4.5rem); }

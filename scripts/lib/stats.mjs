@@ -140,7 +140,7 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     if (source !== undefined) {
       previous = JSON.parse(source);
       const inspected = inspectCache(previous);
-      if (!isObject(previous) || !isObject(previous.packages)) {
+      if (!isObject(previous) || previous.schema !== 1 || !isObject(previous.packages)) {
         cacheUsable = false;
         throw new Error(inspected.errors.join('; ') || 'cache: unexpected top-level shape');
       }

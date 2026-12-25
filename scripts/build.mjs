@@ -27,7 +27,7 @@ export function createRenderer(inputs) {
   const canonicalRoutes = routes();
   const siteUrl = raw.site.site_url;
   const asLocal = (value) => typeof value === 'string' && value.startsWith(`${siteUrl}/`) && !value.includes('/blob/') && !value.includes('/tree/') ? value.slice(siteUrl.length) : value;
-  const data = { ...raw, site: { ...raw.site, ui: Object.fromEntries(['en', 'zh'].map((lang) => [lang, { ...raw.site.ui[lang], homepage: asLocal(raw.site.links.homepage[lang]), preview_title: raw.site.ui[lang].preview_title }])) } };
+  const data = { ...raw, site: { ...raw.site, links: { ...raw.site.links, homepage: Object.fromEntries(['en', 'zh'].map((lang) => [lang, asLocal(raw.site.links.homepage[lang])])) }, ui: Object.fromEntries(['en', 'zh'].map((lang) => [lang, { ...raw.site.ui[lang], preview_title: raw.site.ui[lang].preview_title }])) } };
   const urls = (key, lang, kind) => {
     if (kind === 'sitemap') return `${siteUrl}/sitemap.xml`;
     if (kind === 'asset') return assetBase[`/${asLocal(key).replace(/^\//, '')}`];

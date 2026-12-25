@@ -83,10 +83,15 @@ test('zero counts, invalid payloads, throttling and network exceptions isolate f
 
 test('corrupt cache is preserved even if requests succeed', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'agents-stats-'));
-  const file = path.join(dir, 'stats.json'), corrupt = '{"schema": 1, "packages": {"broken": 12}';
+  const file = path.join(dir, 'stats.json'), corrupt = '{"schema": 0, "packages": {"broken": 12}';
   writeFileSync(file, corrupt);
   const r = await fetchStats({ manifests: [{ npm_package: name }], cachePath: file, now, request: async () => response({ name, version: '1.2.1' }) });
   assert.equal(r.written, false); assert.equal(readFileSync(file, 'utf8'), corrupt);
+  const wrongSchema = path.join(dir, 'wrong-schema.json');
+  writeFileSync(wrongSchema, JSON.stringify({ schema: 0, packages: { [name]: { version: { value: '1.0.0', fetchedAt: date.toISOString() } } } }));
+  const r2 = await fetchStats({ manifests: [{ npm_package: name }], cachePath: wrongSchema, now, request: async () => response({ name, version: '1.2.1' }) });
+  assert.equal(r2.written, false);
+  assert.equal(JSON.parse(readFileSync(wrongSchema, 'utf8')).packages[name].version.value, '1.0.0');
   assert.equal(inspectCache({ schema: 1, packages: { [name]: { downloads: { value: -1, fetchedAt: date } } } }).valid, false);
   assert.deepEqual(publishedStats({ schema: 0, packages: {} }), {});
 });

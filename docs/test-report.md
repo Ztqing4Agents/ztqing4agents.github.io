@@ -100,3 +100,11 @@ Lead 在 QA 两轮上限结束后接手修复复核与最终浏览器回归。�
 | 响应式及最终元数据 | 两首页与两旗舰页实例在 1280 与 375 宽度下通过 lead 的有界检查；最终 sitemap、canonical、hreflang 与 HTML 资源版本均确认。先前“错误 sitemap/重复 alternate/首组 undefined/错误资源 hash”等 QA 当轮阻断已关闭；不代表所有可访问宽度、截图矩阵或真实部署已测。 |
 
 **交付边界不改写**：未部署到实际 Pages，未触发或断言 FOLIO 同步 PR 已创建/合并，未实跑 Docker、Node 20 或其他浏览器引擎；未做屏幕阅读器或逐像素全视觉矩阵验收。结论以最终产物与 lead 有界证据为限，不将当前验收通过升级为线上发布证明。
+
+## 2026-12-25 审计修复后 QA Round 1（当前工作树）
+
+- 工程命令：`npm test` 16/16 通过；`npm run check && npm run build` 通过并产出 27 文件；`git diff --check` 无告警；`git ls-files dist` 为 0，本地 `dist/` 保留 27 文件且已重建；未 commit / 未 push。
+- 用户 16 项逐条静态核对全部通过：首页 `.header-left` 无 `hidden`；顶栏/页脚 Homepage / 个人主页与 `ztqing.github.io`、`ztqing.github.io/zh/` 一致；专题页 `.brand-sep`/`.brand-page` 位于 `<a class="brand">` 外且无 `.header-links`；首页 `lang-toggle` 为干净 `/zh/` 与 `/`；404 含自适应 SVG favicon data URI 与 `<title>Page Not Found</title>`，仅 `theme.js`；卡片 meta 左 kind 右统计、独立 `h3`，`site.css` 已移除右对齐规则；三个外链标题带 `target="_blank" rel="noopener noreferrer"`、站内 AegisFlow 标题不带；Skills Repository 文案无 ↗ 且 SVG 保留；首页主标题无句号、AegisFlow 卡名与中文按钮正确；架构 SVG `1160×578` 而控制台仍 `1600×1000`；`project-page.css` 覆盖 `.figure-frame`（含 dark）为 `background-color: var(--surface); filter: none;`；四页复制按钮 `data-copy-success`/`data-copy-error` 各一次，`copy.js` 1600ms 复位且 `clearTimeout` 防竞态；`folio-sync.yml` 动态读 `steps.folio.outputs.tag`、无字面 `v1.2.8`、base/merge 条件不变；`scripts/lib/stats.mjs:143` 缓存校验与 `ztqing.github.io` 一致；根目录 `README.md` 内容准确。
+- 真实 Chrome（本机 Chrome + 仓库外 Playwright-core，脚本 `/tmp/qa-round1-browser.mjs`）：**21/21 检查通过**，覆盖首页顶栏可见与卡片标题位置、双语链接与按钮、专题页 header 结构、架构/控制台图片尺寸、浅/深主题下 `.figure-frame` 实际 `filter:none` 与 `--surface`（暗色截图 `/tmp/qa-aegisflow-arch-dark.png` 无白边）、Demo GIF 点击前零请求/点击后加载一次、QuickStart 与安装条复制成功/失败反馈及 1600ms 自动复位与连点防竞态、404 favicon/title/script；无未归类页面异常。
+- 测试覆盖评估：`tests/flow.test.mjs` 与 `tests/lib.test.mjs` 已补入上述 DOM、CSS、404、复制属性、`folio-sync` 之外的构建产物断言及 schema 缓存断言，断言与需求一致，未放宽以掩盖源码问题。本次仅更新本报告，未改测试与产品源码。
+- **Round 1 路由：NoOne**（16 项与浏览器关键点均通过）。交付边界：未实跑 GitHub Actions / Pages 部署 / 真实 FOLIO PR 合并、Docker、Node 20、其他浏览器或屏幕阅读器。另有预存实现边界：`src/js/aegisflow.js:13` 的 ResizeObserver 在切到 Demo 时若 `previewStage.querySelector('.figure-frame')` 为 null 会抛 `TypeError`（本次 21 项浏览器路径未触发，未列作本轮 16 项阻断）。
