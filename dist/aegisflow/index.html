@@ -1,0 +1,179 @@
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFFF">
+  <script>/*
+ * Folio Design theme boot — synchronous, placed in <head> after
+ * <meta name="theme-color"> and before any stylesheet to prevent a flash of
+ * the wrong theme. Parsing rules mirror theme.js; the shared storage key is
+ * 'folio.theme' and no site name or visible copy is hard-coded here.
+ */
+(function () {
+  var STORAGE_KEY = 'folio.theme';
+  var preference = 'system';
+  try {
+    var stored = window.localStorage.getItem(STORAGE_KEY);
+    if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
+  } catch (error) {
+    /* Storage unavailable: stay with system. */
+  }
+  var resolved = preference;
+  try {
+    if (preference === 'system') {
+      resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    var root = document.documentElement;
+    root.setAttribute('data-theme', resolved);
+    root.setAttribute('data-theme-preference', preference);
+    root.style.colorScheme = resolved;
+    var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', resolved === 'dark' ? '#0B0C0F' : '#FFFFFF');
+    }
+  } catch (error) {
+    /* Keep the light defaults if the environment rejects DOM access. */
+  }
+})();
+</script>
+  <title>AegisFlow — A Reliable General-Purpose Multi-Agent Runtime</title>
+  <meta name="description" content="AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ztqing4Agents">
+  <meta property="og:title" content="AegisFlow — A Reliable General-Purpose Multi-Agent Runtime">
+  <meta property="og:description" content="AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v=cf5f2322">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="/images/og-preview.jpg">
+<link rel="canonical" href="https://ztqing4agents.github.io/aegisflow/">
+<link rel="alternate" hreflang="en" href="https://ztqing4agents.github.io/aegisflow/">
+<link rel="alternate" hreflang="zh-CN" href="https://ztqing4agents.github.io/zh/aegisflow/">
+<link rel="alternate" hreflang="x-default" href="https://ztqing4agents.github.io/aegisflow/">
+<meta property="og:image" content="/images/og-preview.jpg">
+<link rel="stylesheet" href="/assets/css/tokens.css?v=19a9b23d">
+<link rel="stylesheet" href="/assets/css/base.css?v=4f2d3fc2">
+<link rel="stylesheet" href="/assets/css/paper.css?v=bcb54ac5">
+<link rel="stylesheet" href="/assets/css/project-page.css?v=848ebf38">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="brand" href="/#top" aria-label="Ztqing4Agents home"><span class="brand-mark" aria-hidden="true"><svg class="brand-mark__svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M12 15h29v6.5L22.5 42H41v7H12v-6.5L29.5 22H12z" fill="currentColor"/><circle class="brand-mark__dot" cx="49" cy="45.5" r="5.5"/></svg></span><span class="brand-name">Ztqing4Agents</span><span class="brand-sep" aria-hidden="true">/</span><span class="brand-page">AegisFlow</span></a>
+        <nav class="header-links" aria-label="External links">
+          <a href="https://github.com/Ztqing4Agents" target="_blank" rel="noopener noreferrer">GitHub<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+          <a href="https://ztqing.github.io/" target="_blank" rel="noopener noreferrer">https://ztqing.github.io/<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+        </nav>
+      </div>
+      <div class="header-tools">
+        <a class="lang-toggle" href="/zh/aegisflow/" hreflang="zh-CN" lang="zh-CN" data-lang-toggle data-target-base="/zh/aegisflow/" title="Switch to Chinese" aria-label="Switch to Chinese">中</a>
+        <button type="button" class="theme-toggle" data-theme-toggle data-theme-preference="system" data-label-system="Theme: System (click to switch)" data-label-light="Theme: Light (click to switch)" data-label-dark="Theme: Dark (click to switch)" title="Theme: System (click to switch)" aria-label="Theme: System (click to switch)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-theme-icon="system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-theme-icon="light" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-theme-icon="dark" hidden><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="paper-main">
+    <div class="paper-container">
+      <header class="paper-hero">
+        <div class="paper-venue">RUNTIME</div>
+        <h1 class="paper-title">AegisFlow</h1>
+        <p class="feature-claim">Reliable acceleration, with a safety net for every step.</p>
+        <div class="paper-links"><a class="btn btn-primary" href="https://github.com/Ztqing/Aegisflow" target="_blank" rel="noopener noreferrer">GitHub</a><a class="btn btn-secondary" href="https://github.com/Ztqing/Aegisflow/releases" target="_blank" rel="noopener noreferrer">Releases</a><a class="btn btn-secondary" href="https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/SPEC.md" target="_blank" rel="noopener noreferrer">SPEC</a></div>
+      </header>
+      <div class="paper-section feature-overview" aria-label="AegisFlow in action">
+        <div class="feature-toolbar">
+          <h2 class="feature-preview-label">Preview</h2>
+          <div class="demo-tabs" role="group" aria-label="AegisFlow in action">
+            <button type="button" class="btn btn-primary" data-preview-tab="preview" aria-pressed="false">Preview</button>
+            <button type="button" class="btn btn-secondary" data-preview-tab="demo" aria-pressed="false">30s Demo</button>
+          </div>
+        </div>
+        <div class="media-frame aegisflow-preview__media">
+          <figure class="paper-figure">
+            <div class="figure-frame">
+              <div class="feature-surface" data-media-stage="preview">
+                <img class="theme-img--light" src="/aegisflow/console-light.webp?v=2f18c01b" alt="AegisFlow console showing an agent workflow and connected tools" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+        <img class="theme-img--dark" src="/aegisflow/console-dark.webp?v=8e41f473" alt="AegisFlow console showing an agent workflow and connected tools" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+              </div>
+              <div class="feature-surface demo-surface" data-media-stage="demo" hidden>
+                <img class="demo-media" data-demo-media data-demo-src="/aegisflow/demo-30s.gif?v=cc02bac1" data-demo-poster="/aegisflow/console-light.webp?v=2f18c01b" alt="An AegisFlow console interaction demonstrating upfront checks, compensation and context handling" width="660" height="371" decoding="async">
+                <div class="demo-idle" data-demo-idle><p data-demo-status>30-second product demo · Select 30s Demo to load</p><button type="button" class="btn btn-primary" data-demo-retry hidden>Retry demo</button></div>
+              </div>
+            </div>
+            <figcaption class="paper-caption" data-demo-caption data-caption-normal="&lt;strong&gt;Figure 2.&lt;/strong&gt; An interactive tour of the control console and its agent workflows. The recording shows the interface responding to a task; it is illustrative, not a benchmark." data-caption-failed="&lt;strong&gt;Figure 2.&lt;/strong&gt; The 30-second demo could not be displayed." hidden>&lt;strong&gt;Figure 2.&lt;/strong&gt; An interactive tour of the control console and its agent workflows. The recording shows the interface responding to a task; it is illustrative, not a benchmark.</figcaption>
+          </figure>
+          <figure class="paper-figure">
+            <div class="figure-frame">
+              <div class="feature-surface">
+                <img class="theme-img--light" src="/aegisflow/console-light.webp?v=2f18c01b" alt="AegisFlow console showing an agent workflow and connected tools" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+        <img class="theme-img--dark" src="/aegisflow/console-dark.webp?v=8e41f473" alt="AegisFlow console showing an agent workflow and connected tools" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+              </div>
+            </div>
+            <figcaption class="paper-caption"><strong>Figure 1.</strong> The browser control console and JavaScript SDK enter through the FastAPI gateway and LangGraph orchestration. This interface is the entry to the runtime, its governed tool calls and the evaluation workflow.</figcaption>
+          </figure>
+        </div>
+        <script type="application/json" data-aegisflow-runtime>{"lang":"en","ui":{"demo_placeholder":"30-second product demo · Select 30s Demo to load","demo_loading":"Loading the 30-second demo…","demo_retry":"Retry demo","demo_error":"The demo could not be loaded. Check your connection and retry, or switch back to Preview.","demo_failed_caption":"The 30-second demo could not be displayed."},"console":{"light":"/aegisflow/console-light.webp?v=2f18c01b","dark":"/aegisflow/console-dark.webp?v=8e41f473"},"demo":{"src":"/aegisflow/demo-30s.gif?v=cc02bac1","poster":"/aegisflow/console-light.webp?v=2f18c01b"}}</script>
+        <noscript><p class="feature-note">30-second product demo · Select 30s Demo to load</p></noscript>
+      </div>
+      <section class="paper-section feature-metrics aegisflow-kpis" aria-labelledby="eval-title">
+        <h2 id="eval-title">Offline evaluation</h2>
+        <p class="baseline"><span>Offline evaluation baseline</span> 60 例 · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17</p>
+        <ol class="metric-grid"><li class="metric"><strong class="metric__value" data-kpi-value="100%">100%</strong><span class="metric__label">Upfront guardrail interception</span><span class="metric__detail">Pre-execution checks reject missing or disallowed dependencies in code.</span></li><li class="metric"><strong class="metric__value" data-kpi-value="100%">100%</strong><span class="metric__label">Reverse-order Saga rollback</span><span class="metric__detail">Completed writes are compensated in stack order.</span></li><li class="metric"><strong class="metric__value" data-kpi-value="100%">100%</strong><span class="metric__label">RAG accuracy</span><span class="metric__detail">Hybrid retrieval ranks parent sections from BM25 and vector matches.</span></li><li class="metric"><strong class="metric__value" data-kpi-value="83.3%">83.3%</strong><span class="metric__label">Bitemporal conflict QA</span><span class="metric__detail">10/12</span></li><li class="metric"><strong class="metric__value" data-kpi-value="99.7%">99.7%</strong><span class="metric__label">Long-output token savings</span><span class="metric__detail">Artifact references replace oversized tool outputs in context; originals stay retrievable.</span></li></ol>
+        <figcaption class="paper-caption"><strong>Baseline.</strong> These measurements describe the offline baseline, not a general performance guarantee. The five scenarios share this fixed dataset, model configuration and evaluation date.</figcaption>
+      </section>
+      <section class="paper-section feature-mechanisms" aria-labelledby="mechanisms-title">
+        <h2 id="mechanisms-title">Mechanisms &amp; architecture</h2>
+        <ol class="mechanism-list"><li class="mechanism"><span class="mechanism__index">01</span><div><h3>Upfront hard validation</h3><p>Check read-only dependencies in code before a tool executes. Missing inputs stop the step before it touches side effects.</p><a class="mechanism__source" href="https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7" target="_blank" rel="noopener noreferrer">Read the implementation<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li><li class="mechanism"><span class="mechanism__index">02</span><div><h3>Reverse-order Saga rollback</h3><p>Push completed writes onto a compensation stack. On failure or rejection, undo them in LIFO order rather than leaving partial work behind.</p><a class="mechanism__source" href="https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7" target="_blank" rel="noopener noreferrer">Read the implementation<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li><li class="mechanism"><span class="mechanism__index">03</span><div><h3>Human approval for high-impact tools</h3><p>An irreversible call can suspend the LangGraph run. Review the impact, then approve, change parameters or reject; resumed work is idempotent on replay.</p><a class="mechanism__source" href="https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7" target="_blank" rel="noopener noreferrer">Read the implementation<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li><li class="mechanism"><span class="mechanism__index">04</span><div><h3>Bitemporal memory</h3><p>Separate enduring facts from facts that evolve. Updates close the previous version without deleting it, and as_of selects its historical value.</p><a class="mechanism__source" href="https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7" target="_blank" rel="noopener noreferrer">Read the implementation<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li><li class="mechanism"><span class="mechanism__index">05</span><div><h3>Reversible context compression</h3><p>Keep stable system and tool prefixes in sync with KV cache. Oversized outputs become on-disk ARTIFACT_REF pointers that can be read back by keyword or line number.</p><a class="mechanism__source" href="https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7" target="_blank" rel="noopener noreferrer">Read the implementation<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li></ol>
+        <figure class="paper-figure aegisflow-architecture">
+          <div class="figure-frame">
+            <div class="feature-surface">
+              <img class="theme-img--light" src="/aegisflow/architecture-light.svg?v=8a906dbd" alt="AegisFlow runtime architecture from client interfaces to storage and models" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+        <img class="theme-img--dark" src="/aegisflow/architecture-dark.svg?v=af101c80" alt="AegisFlow runtime architecture from client interfaces to storage and models" width="1600" height="1000" decoding="async" data-lightbox-surface="theme">
+            </div>
+          </div>
+          <figcaption class="paper-caption"><strong>Figure 3.</strong> Clients reach a FastAPI gateway linked to LangGraph for orchestration, with governance applied to runtime steps. MCP connects tools, while PostgreSQL with pgvector, Redis and model services supply persistent data, caching and inference.</figcaption>
+        </figure>
+      </section>
+      <section class="paper-section feature-quickstart" id="quick-start" aria-labelledby="quickstart-title">
+        <div class="quickstart-head">
+          <h2 id="quickstart-title">Quick Start</h2>
+          <button type="button" data-copy-button aria-label="Copy quick start commands" title="Copy quick start commands" aria-describedby="quick-copy-feedback" data-copy-state="idle" data-copy-success="Copied" data-copy-error="Copy failed — select the text and copy it manually." data-copy-feedback-idle="Copy quick start commands"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        </div>
+        <div class="quickstart-bar"><code data-copy-text class="quickstart-code"><span class="code-line">git clone https://github.com/Ztqing/Aegisflow.git &amp;&amp; cd Aegisflow</span>
+<span class="code-line">cp .env.example .env</span>
+<span class="code-line">docker compose up --build -d</span></code></div>
+        <span id="quick-copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></span>
+        <ul class="quickstart-notes"><li>Docker Engine and Docker Compose v2. Copy the example and replace OPENAI_API_KEY; keep credentials in .env.</li><li>Docker Compose can start without .env, but model calls need the key. Configure OPENAI_BASE_URL, LLM_MODEL and EMBEDDING_MODEL for your provider.</li></ul>
+        <h3 class="docs-title">Documentation</h3>
+        <ul class="doc-list"><li><a href="https://github.com/Ztqing/Aegisflow/blob/main/AGENTS.md" target="_blank" rel="noopener noreferrer">AGENTS.md<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li><li><a href="https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/SPEC.md" target="_blank" rel="noopener noreferrer">SPEC.md<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li><li><a href="https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/DATA_MODEL.md" target="_blank" rel="noopener noreferrer">DATA_MODEL.md<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li><li><a href="https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/API_SSE.md" target="_blank" rel="noopener noreferrer">API_SSE.md<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li></ul>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-copy">© 2026 Ztqing4Agents</p>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://github.com/Ztqing4Agents" target="_blank" rel="noopener noreferrer">GitHub<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+        <a href="https://ztqing.github.io/" target="_blank" rel="noopener noreferrer">https://ztqing.github.io/<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      </nav>
+    </div>
+  </footer>
+  <button type="button" class="to-top" data-to-top aria-label="Back to top" title="Back to top"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  <script src="/assets/js/theme.js?v=129ffafe" defer></script>
+  <script src="/assets/js/to-top.js?v=68af712b" defer></script>
+  <script src="/assets/js/lightbox.js?v=7a6cadb4" defer></script>
+  <script src="/assets/js/language.js?v=d649f164" defer></script>
+  <script src="/assets/js/copy.js?v=7c7314d2" defer></script>
+  <script src="/assets/js/aegisflow.js?v=4d79b74e" defer></script>
+</body>
+</html>

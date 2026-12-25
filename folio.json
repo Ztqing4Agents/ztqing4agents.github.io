@@ -1,0 +1,16 @@
+{
+  "repo": "Ztqing4Agents/Skills",
+  "tag": "folio-design/v1.2.8",
+  "basePath": "skills/folio-design/assets",
+  "files": {
+    "css/tokens.css": "src/css/vendor/tokens.css",
+    "css/base.css": "src/css/vendor/base.css",
+    "css/card-grid.css": "src/css/vendor/card-grid.css",
+    "css/paper.css": "src/css/vendor/paper.css",
+    "js/theme-boot.js": "src/js/vendor/theme-boot.js",
+    "js/theme.js": "src/js/vendor/theme.js",
+    "js/to-top.js": "src/js/vendor/to-top.js",
+    "js/lightbox.js": "src/js/vendor/lightbox.js",
+    "js/language.js": "src/js/vendor/language.js"
+  }
+}

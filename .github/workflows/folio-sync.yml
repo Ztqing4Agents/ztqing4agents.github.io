@@ -1,0 +1,60 @@
+name: Sync folio-design
+on:
+  repository_dispatch:
+    types: [folio-sync]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Locked folio-design tag (portfolio release)"
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: folio-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sync folio-design, check and build
+        env:
+          FOLIO_TAG: ${{ github.event.client_payload.tag || inputs.tag }}
+        run: env FOLIO_TAG="$FOLIO_TAG" bash -e -c 'node scripts/sync-folio.mjs "$FOLIO_TAG" && npm run check && npm run build'
+      - uses: peter-evans/create-pull-request@v7
+        id: cpr
+        with:
+          token: ${{ secrets.FOLIO_PR_TOKEN || github.token }}
+          base: main
+          branch: chore/sync-folio-design
+          delete-branch: true
+          add-paths: |
+            folio.json
+            src/css/vendor/tokens.css
+            src/css/vendor/base.css
+            src/css/vendor/card-grid.css
+            src/css/vendor/paper.css
+            src/js/vendor/theme-boot.js
+            src/js/vendor/theme.js
+            src/js/vendor/to-top.js
+            src/js/vendor/lightbox.js
+            src/js/vendor/language.js
+          title: "style: sync folio-design v1.2.8"
+          commit-message: "chore: sync folio-design v1.2.8"
+          body: "Verified the pinned nine-file folio-design v1.2.8 release with the offline check and build before opening this pull request."
+      - name: Auto-merge pull request
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.FOLIO_PR_TOKEN || github.token }}
+        run: gh pr merge "${{ steps.cpr.outputs.pull-request-number }}" --squash --delete-branch

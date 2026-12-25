@@ -1,0 +1,170 @@
+id: aegisflow
+hero:
+  eyebrow: RUNTIME
+  title: AegisFlow
+  claim:
+    en: "Reliable acceleration, with a safety net for every step."
+    zh: "高可靠、可回滚、可解释的通用多智能体运行时。"
+preview:
+  title: AegisFlow in action
+  tabs:
+    preview: Preview
+    demo: 30s Demo
+  console:
+    ref:
+      kind: lightbox
+      light: /aegisflow/console-light.webp
+      dark: /aegisflow/console-dark.webp
+    alt:
+      en: AegisFlow console showing an agent workflow and connected tools
+      zh: AegisFlow 控制台中的智能体工作流与已连接工具
+    summary:
+      en:
+        label: Figure 1.
+        body: The browser control console and JavaScript SDK enter through the FastAPI gateway and LangGraph orchestration. This interface is the entry to the runtime, its governed tool calls and the evaluation workflow.
+      zh:
+        label: Figure 1.
+        body: 浏览器控制台与 JavaScript SDK 经由 FastAPI 网关进入，由 LangGraph 编排执行。这里是访问运行时、受管工具调用和评测流程的入口。
+  demo:
+    ref:
+      kind: demo
+      gif: /aegisflow/demo-30s.gif
+      poster: /aegisflow/console-light.webp
+    alt:
+      en: An AegisFlow console interaction demonstrating upfront checks, compensation and context handling
+      zh: AegisFlow 控制台交互演示，展示前置校验、回滚和上下文处理
+    summary:
+      en:
+        label: Figure 2.
+        body: An interactive tour of the control console and its agent workflows. The recording shows the interface responding to a task; it is illustrative, not a benchmark.
+      zh:
+        label: Figure 2.
+        body: 这段交互演示带你浏览控制台与智能体工作流。录像展示界面如何响应任务，用于示意，不是评测结果。
+metrics:
+  title: Offline evaluation
+  baseline: 60 例 · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17
+  items:
+    - id: guards
+      label:
+        en: Upfront guardrail interception
+        zh: 前置护栏拦截率
+      value: 100%
+      detail:
+        en: Pre-execution checks reject missing or disallowed dependencies in code.
+        zh: 只读依赖在执行前由代码拦截，不依赖提示词约束。
+    - id: saga
+      label:
+        en: Reverse-order Saga rollback
+        zh: Saga 逆序回滚率
+      value: 100%
+      detail:
+        en: Completed writes are compensated in stack order.
+        zh: 已完成的写操作沿栈逆序补偿。
+    - id: rag
+      label:
+        en: RAG accuracy
+        zh: RAG 准确率
+      value: 100%
+      detail:
+        en: Hybrid retrieval ranks parent sections from BM25 and vector matches.
+        zh: 父子分块使用 BM25 与向量的混合检索。
+    - id: bitemporal
+      label:
+        en: Bitemporal conflict QA
+        zh: 双时态冲突问答准确率
+      value: 83.3%
+      detail:
+        en: "10/12"
+        zh: "10/12"
+    - id: compression
+      label:
+        en: Long-output token savings
+        zh: 超长输出 Token 节省率
+      value: 99.7%
+      detail:
+        en: Artifact references replace oversized tool outputs in context; originals stay retrievable.
+        zh: 用 ARTIFACT_REF 指针替换超长工具输出，需要细节时可按关键字或行号回读。
+  caption:
+    en:
+      label: Baseline.
+      body: These measurements describe the offline baseline, not a general performance guarantee. The five scenarios share this fixed dataset, model configuration and evaluation date.
+    zh:
+      label: 评测口径。
+      body: 这些数值刻画的是离线评测基线，不是通用性能保证。五个场景共用同一数据集、模型配置与评测日期。
+mechanisms:
+  title: Five mechanisms at the runtime.
+  items:
+    - id: guards
+      source: "https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7"
+      title:
+        en: Upfront hard validation
+        zh: 前置硬校验
+      body:
+        en: Check read-only dependencies in code before a tool executes. Missing inputs stop the step before it touches side effects.
+        zh: 在工具执行前由代码检查只读依赖。缺少必要输入时先拦截，避免进入有副作用的写操作。
+    - id: saga
+      title:
+        en: Reverse-order Saga rollback
+        zh: Saga 逆序回滚
+      body:
+        en: Push completed writes onto a compensation stack. On failure or rejection, undo them in LIFO order rather than leaving partial work behind.
+        zh: 将多步写操作依次压栈。失败或被拒绝时，按 LIFO 逆序补偿已完成的写操作，避免留下半成品。
+      source: "https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7"
+    - id: hitl
+      title:
+        en: Human approval for high-impact tools
+        zh: 高危操作人工审批（HITL）
+      body:
+        en: An irreversible call can suspend the LangGraph run. Review the impact, then approve, change parameters or reject; resumed work is idempotent on replay.
+        zh: 不可逆的工具调用会挂起 LangGraph 执行。审批者可评估影响面后批准、改参或拒绝，恢复执行具备重放幂等性。
+      source: "https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7"
+    - id: bitemporal
+      title:
+        en: Bitemporal memory
+        zh: 双时态记忆
+      body:
+        en: Separate enduring facts from facts that evolve. Updates close the previous version without deleting it, and as_of selects its historical value.
+        zh: 区分长期事实与随状态变化的事实。更新时关闭旧版本而非删除，并通过 as_of 回溯指定时刻的取值。
+      source: "https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7"
+    - id: compression
+      title:
+        en: Reversible context compression
+        zh: 可逆上下文压缩
+      body:
+        en: Keep stable system and tool prefixes in sync with KV cache. Oversized outputs become on-disk ARTIFACT_REF pointers that can be read back by keyword or line number.
+        zh: 固定系统前缀与工具定义以提高 KV-Cache 命中率。超长工具输出原文落盘并换取 ARTIFACT_REF 指针，需要细节时按关键字或行号回读。
+      source: "https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7"
+  figure:
+    title: How the pieces connect
+    ref:
+      kind: lightbox
+      light: /aegisflow/architecture-light.svg
+      dark: /aegisflow/architecture-dark.svg
+    alt:
+      en: AegisFlow runtime architecture from client interfaces to storage and models
+      zh: AegisFlow 运行时架构，展示从客户端到存储和模型层的连接
+    summary:
+      en:
+        label: Figure 3.
+        body: Clients reach a FastAPI gateway linked to LangGraph for orchestration, with governance applied to runtime steps. MCP connects tools, while PostgreSQL with pgvector, Redis and model services supply persistent data, caching and inference.
+      zh:
+        label: Figure 3.
+        body: 客户端经由 FastAPI 网关连接 LangGraph 编排，运行时在步骤中实施治理。MCP 接入工具，PostgreSQL 与 pgvector、Redis 和模型服务提供持久数据、缓存及推理能力。
+quickStart:
+  title: Quick Start
+  commands: |-
+    git clone https://github.com/Ztqing/Aegisflow.git && cd Aegisflow
+    cp .env.example .env
+    docker compose up --build -d
+  copy: |-
+    git clone https://github.com/Ztqing/Aegisflow.git && cd Aegisflow
+    cp .env.example .env
+    docker compose up --build -d
+  notes:
+    - "Docker Engine and Docker Compose v2. Copy the example and replace OPENAI_API_KEY; keep credentials in .env."
+    - "Docker Compose can start without .env, but model calls need the key. Configure OPENAI_BASE_URL, LLM_MODEL and EMBEDDING_MODEL for your provider."
+  docs:
+    - { label: AGENTS.md, href: "https://github.com/Ztqing/Aegisflow/blob/main/AGENTS.md" }
+    - { label: SPEC.md, href: "https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/SPEC.md" }
+    - { label: DATA_MODEL.md, href: "https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/DATA_MODEL.md" }
+    - { label: API_SSE.md, href: "https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/API_SSE.md" }

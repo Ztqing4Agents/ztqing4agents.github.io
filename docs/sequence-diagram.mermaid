@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant CLI as build.mjs
+    participant Prep as prepare.mjs
+    participant Val as check.mjs
+    participant Stats as stats.mjs
+    participant Render as templates.mjs
+    participant FS as 磁盘
+
+    CLI->>Prep: 读仓库、公共素材、已有缓存
+    Prep-->>CLI: 收集 YAML、资源、cache
+    CLI->>Val: validate(inputs)
+    Val->>Stats: inspectCache、formatStat
+    Val-->>CLI: errors
+    alt 校验失败
+        CLI-->>FS: 不写 dist
+    else 校验通过
+        CLI->>Stats: publishedStats
+        CLI->>Render: 四份文档
+        Render-->>CLI: unversioned HTML
+        CLI->>Val: versionDocument(html, outputPaths)
+        Val-->>CLI: ?v=、局部依赖
+        CLI->>Render: runtime、404
+        CLI->>Val: finalOutputs(outputs)
+        Val-->>CLI: 无引用错误
+        CLI->>FS: 同目录暂存，写入，换入 dist
+    end

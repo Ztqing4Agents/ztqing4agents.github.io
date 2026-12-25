@@ -1,0 +1,7 @@
+.cache/
+.cache-*/
+.dist-*/
+.dist-previous-*/
+node_modules/
+.DS_Store
+.npmrc

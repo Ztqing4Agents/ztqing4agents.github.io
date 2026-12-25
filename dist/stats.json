@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "packages": {
+    "@ztqing4agents/dsh-skill-panel": {
+      "version": "1.2.2",
+      "fetchedAt": "2026-12-25T03:15:04.274Z",
+      "downloads": 3362,
+      "downloadsFetchedAt": "2026-12-25T03:15:04.274Z"
+    }
+  }
+}

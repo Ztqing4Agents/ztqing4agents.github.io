@@ -1,0 +1,27 @@
+# Ztqing4Agents
+
+> Open-source runtime infrastructure and reusable Agent Skills, with projects you can inspect, run and improve.
+
+## Projects
+
+- [AegisFlow Runtime](https://github.com/Ztqing/Aegisflow): A reliable general-purpose multi-agent runtime with upfront hard validation, reverse-order Saga rollback, HITL approval, bitemporal memory and reversible context compression.
+  - [Source repository](https://github.com/Ztqing/Aegisflow)
+- [dsh-skill-panel](https://github.com/Ztqing4Agents/dsh-skill-panel): An npm plugin for Skills in DeepSeek Harness. Browse the SkillHub marketplace, install a Skill and update it in place.
+  - [Source repository](https://github.com/Ztqing4Agents/dsh-skill-panel)
+  - [npm package](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel)
+
+## Agent Skills
+
+- [folio-design](https://raw.githubusercontent.com/Ztqing4Agents/Skills/main/skills/folio-design/SKILL.md): A shared design system for personal and organization homepages and project pages. Three-state themes, neutral tokens, responsive layouts and reusable CSS and JavaScript.
+  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design)
+- [dev-docs-standards](https://raw.githubusercontent.com/Ztqing4Agents/Skills/main/skills/dev-docs-standards/SKILL.md): An executable documentation standard for development projects. Organize README and Release notes, keep changelogs consistent, and adopt gate checks and optional agent memory incrementally.
+  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards)
+
+[Skills repository](https://github.com/Ztqing4Agents/Skills)
+
+## Documentation
+
+- [AGENTS.md](https://github.com/Ztqing/Aegisflow/blob/main/AGENTS.md)
+- [SPEC.md](https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/SPEC.md)
+- [DATA_MODEL.md](https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/DATA_MODEL.md)
+- [API_SSE.md](https://github.com/Ztqing/Aegisflow/blob/main/docs/contracts/API_SSE.md)

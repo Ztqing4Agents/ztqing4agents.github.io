@@ -1,0 +1,49 @@
+classDiagram
+    class SiteInput {
+        +site: Site
+        +projects: Project[]
+        +skills: Skill[]
+        +aegisflow: Feature
+        +assets: AssetInput
+        +statsCache: StatsCache
+        +folio: FolioConfig
+    }
+    class StatsCache {
+        +schema: 1
+        +packages: map
+    }
+    class StatCacheEntry {
+        +downloads?: CacheScalar
+        +version?: CacheScalar
+    }
+    class StatsPolicy {
+        +inspectCache()
+        +publishedStats()
+        +formatStat()
+    }
+    class Contract {
+        +validate()
+        +finalOutputs()
+    }
+    class Render {
+        +renderHome()
+        +renderFeature()
+        +renderNotFound()
+        +renderRuntime()
+    }
+    class Assets {
+        +versionDocument()
+        +reserveBytes()
+        +finalizeHtml()
+    }
+    class Dist {
+        +stage()
+        +commit()
+        +restore()
+    }
+    SiteInput *-- StatsCache : 缓存副本
+    StatsCache *-- StatCacheEntry : 按包
+    Contract ..> StatsPolicy : 检查与呈现
+    Render ..> Contract : 共用文案与图标
+    Assets ..> Render : 保留原字节
+    Dist ..> Assets : 提交同一份 bytes

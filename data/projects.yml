@@ -1,0 +1,29 @@
+projects:
+  - id: aegisflow
+    name: AegisFlow Runtime
+    kind: Runtime
+    summary:
+      zh: "<strong>高可靠通用多智能体运行时</strong>，把前置硬校验、Saga 逆序回滚、HITL 审批、双时态记忆与可逆上下文压缩下沉到执行层。"
+      en: "A <strong>reliable general-purpose multi-agent runtime</strong> with upfront hard validation, reverse-order Saga rollback, HITL approval, bitemporal memory and reversible context compression."
+    tags:
+      en: [FastAPI, LangGraph, MCP, TypeScript]
+      zh: [FastAPI, LangGraph, MCP, TypeScript]
+    actions:
+      - { kind: project, href: aegisflow }
+      - { kind: code, href: "https://github.com/Ztqing/Aegisflow" }
+      - { kind: releases, href: "https://github.com/Ztqing/Aegisflow/releases" }
+  - id: dsh-skill-panel
+    name: dsh-skill-panel
+    kind: Plugin
+    npm_package: '@ztqing4agents/dsh-skill-panel'
+    install_copy: '@ztqing4agents/dsh-skill-panel'
+    summary:
+      en: "An npm plugin for Skills in DeepSeek Harness. Browse the SkillHub marketplace, install a Skill and update it in place."
+      zh: "面向 DeepSeek Harness 的 npm 技能面板。在「技能市场」搜索、安装和原地更新 SkillHub 技能。"
+    tags:
+      en: [DeepSeek Harness, Skills, SkillHub]
+      zh: [DeepSeek Harness, 技能管理, SkillHub]
+    actions:
+      - { kind: code, href: "https://github.com/Ztqing4Agents/dsh-skill-panel" }
+      - { kind: npm, href: "https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel" }
+      - { kind: releases, href: "https://github.com/Ztqing4Agents/dsh-skill-panel/releases" }
