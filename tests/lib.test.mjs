@@ -129,6 +129,27 @@ test('contract rejects unknown language keys and preserves valid input', () => {
   assert.ok(validate(shifted).errors.some((x) => x.includes('document_home')));
 });
 
+test('contract rejects legacy baseline, notes, mechanisms and UI wording', () => {
+  const legacyBaseline = structuredClone(base);
+  legacyBaseline.data.aegisflow.metrics.baseline = '60 例 · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17';
+  assert.ok(validate(legacyBaseline).errors.some((x) => x.startsWith('aegisflow.metrics.baseline')));
+  const legacyNotes = structuredClone(base);
+  legacyNotes.data.aegisflow.quickStart.notes = ['Docker Engine and Docker Compose v2.'];
+  assert.ok(validate(legacyNotes).errors.some((x) => x.startsWith('aegisflow.quickStart.notes')));
+  const legacyMechanism = structuredClone(base);
+  legacyMechanism.data.aegisflow.mechanisms.items[0].source = 'https://github.com/Ztqing/Aegisflow/blob/main/README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7';
+  assert.ok(validate(legacyMechanism).errors.some((x) => x.includes('mechanisms[0].source')));
+  const legacyUi = structuredClone(base);
+  legacyUi.data.site.ui.en.preview_title = 'AegisFlow in action';
+  legacyUi.data.site.ui.zh.figure_number = 'Figure';
+  legacyUi.data.site.ui.zh.console_summary_body = '浏览器控制台与 JavaScript SDK 经由 FastAPI 网关进入。';
+  legacyUi.data.site.ui.zh.description_home = '开源运行时基础设施与可复用的 Agent Skills，提供可检查、可运行、可持续改进的项目。';
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('preview_title')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('figure_number')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('console_summary_body')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('description_home')));
+});
+
 test('failure during an actual dist swap restores the previous directory', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'site-dist-'));
   mkdirSync(path.join(dir, 'dist'));

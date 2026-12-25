@@ -12,7 +12,7 @@ ui:
   en:
     document_home: Ztqing4Agents — Open Source Projects & Agent Skills
     description_home: Open-source runtime infrastructure and reusable Agent Skills, with projects you can inspect, run and improve.
-    document_feature: AegisFlow — A Reliable General-Purpose Multi-Agent Runtime
+    document_feature: AegisFlow — A reliable multi-agent runtime that enforces guardrails, Saga rollback, human approval, and reversible context in code — not prompts.
     description_feature: AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.
     document_not_found: Page Not Found
     description_not_found: The requested page could not be found. Return to the English or Chinese home page.
@@ -28,7 +28,7 @@ ui:
     homepage: Homepage
     language_switch: 中
     language_href: en
-    language_title: Switch to Chinese
+    language_title: 切换到英文
     language_name: zh-CN
     theme_system: "Theme: System (click to switch)"
     theme_light: "Theme: Light (click to switch)"
@@ -41,12 +41,12 @@ ui:
     action_releases: Releases
     action_npm: npm
     action_skillhub: SkillHub
-    action_source: Source
+    action_source: 源码
     action_changelog: Changelog
     copy_label: Copy package name
     copy_success: Copied
     copy_error: Copy failed — select the text and copy it manually.
-    preview_title: AegisFlow in action
+    preview_title: Console preview
     preview_tab: Preview
     demo_tab: 30s Demo
     demo_placeholder: "30-second product demo · Select 30s Demo to load"
@@ -73,15 +73,15 @@ ui:
     console_alt: AegisFlow console showing an agent workflow and connected tools
     architecture_alt: AegisFlow runtime architecture from client interfaces to storage and models
     demo_alt: An AegisFlow console interaction demonstrating upfront checks, compensation and context handling
-    console_summary_body: The browser control console and JavaScript SDK enter through the FastAPI gateway and LangGraph orchestration. This interface is the entry to the runtime, its governed tool calls and the evaluation workflow.
+    console_summary_body: The browser control console and TypeScript SDK enter through the FastAPI gateway and LangGraph orchestration. This interface is the entry to the runtime, its governed tool calls and the evaluation workflow.
     demo_summary_body: An interactive tour of the control console and its agent workflows. The recording shows the interface responding to a task; it is illustrative, not a benchmark.
     architecture_summary_body: Clients reach a FastAPI gateway linked to LangGraph for orchestration, with governance applied to runtime steps. MCP connects tools, while PostgreSQL with pgvector, Redis and model services supply persistent data, caching and inference.
     metrics_caption_body: These measurements describe the offline baseline, not a general performance guarantee. The five scenarios share this fixed dataset, model configuration and evaluation date.
     feature_spec: SPEC
   zh:
     document_home: Ztqing4Agents — 开源项目与 Agent Skills
-    description_home: 开源运行时基础设施与可复用的 Agent Skills，提供可检查、可运行、可持续改进的项目。
-    document_feature: AegisFlow — 高可靠通用多智能体运行时
+    description_home: 聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。
+    document_feature: AegisFlow — 将前置校验、Saga 回滚、人工审批、双时态记忆与可逆上下文压缩下沉到代码层的通用多智能体运行时。
     description_feature: AegisFlow 将前置校验、Saga 补偿、人工审批、双时态记忆与可逆上下文压缩集成到运行时。
     document_not_found: Page Not Found
     description_not_found: 未找到所请求的页面，可返回中文或英文主页。
@@ -97,7 +97,7 @@ ui:
     homepage: 个人主页
     language_switch: EN
     language_href: zh
-    language_title: "Switch to English"
+    language_title: "切换到英文"
     language_name: en
     theme_system: 主题：跟随系统（点击切换）
     theme_light: 主题：浅色（点击切换）
@@ -110,12 +110,12 @@ ui:
     action_releases: 版本发布
     action_npm: npm
     action_skillhub: SkillHub
-    action_source: 技能源码
+    action_source: 源码
     action_changelog: 变更日志
     copy_label: 复制包名
     copy_success: 已复制
     copy_error: 复制失败，请选中文本并手动复制。
-    preview_title: 走进 AegisFlow
+    preview_title: 控制台预览
     preview_tab: 控制台
     demo_tab: 30 秒演示
     demo_placeholder: 30 秒产品演示 · 点击「30 秒演示」加载
@@ -137,12 +137,12 @@ ui:
     notfound_message: 所请求的页面不存在或已移动，请选择一种语言返回主页。
     notfound_en: English Home
     notfound_zh: 中文主页
-    figure_number: Figure
+    figure_number: 图
     mechanism_link: 查阅实现说明
     console_alt: AegisFlow 控制台中的智能体工作流与已连接工具
     architecture_alt: AegisFlow 运行时架构，展示从客户端到存储和模型层的连接
     demo_alt: AegisFlow 控制台交互演示，展示前置校验、回滚和上下文处理
-    console_summary_body: 浏览器控制台与 JavaScript SDK 经由 FastAPI 网关进入，由 LangGraph 编排执行。这里是访问运行时、受管工具调用和评测流程的入口。
+    console_summary_body: 浏览器控制台与 TypeScript SDK 经由 FastAPI 网关进入，由 LangGraph 编排执行。这里是访问运行时、受管工具调用和评测流程的入口。
     demo_summary_body: 这段交互演示带你浏览控制台与智能体工作流。录像展示界面如何响应任务，用于示意，不是评测结果。
     architecture_summary_body: 客户端经由 FastAPI 网关连接 LangGraph 编排，运行时在步骤中实施治理。MCP 接入工具，PostgreSQL 与 pgvector、Redis 和模型服务提供持久数据、缓存及推理能力。
     metrics_caption_body: 这些数值刻画的是离线评测基线，不是通用性能保证。五个场景共用同一数据集、模型配置与评测日期。

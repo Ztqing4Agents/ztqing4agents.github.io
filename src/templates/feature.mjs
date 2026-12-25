@@ -1,9 +1,13 @@
 import { esc } from './html.mjs';
 import { renderChrome, renderCopyButton } from './chrome.mjs';
+import { northEast } from './marks.mjs';
 import { ROUTES } from '../../scripts/lib/links.mjs';
 
+function captionText(summary, lang) {
+  return `<strong>${esc(summary[lang].label)}</strong> ${esc(summary[lang].body)}`;
+}
 function caption(summary, lang) {
-  return `<figcaption class="paper-caption"><strong>${esc(summary[lang].label)}</strong> ${esc(summary[lang].body)}</figcaption>`;
+  return `<figcaption class="paper-caption">${captionText(summary, lang)}</figcaption>`;
 }
 function themedImage(ref, alt, urls, lang) {
   const surface = ref.kind === 'lightbox' ? ' data-lightbox-surface="theme"' : '';
@@ -22,6 +26,9 @@ export function renderFeature({ data, urls, lang }) {
   // Media URLs resolve only at build's fixed-point pass, never from templates.
   const runtime = '<script type="application/json" data-aegisflow-runtime>{{asset:runtime.aegisflow}}</script>';
   const consoleFigure = `${themedImage(p.console.ref, p.console.alt[lang], urls, lang)}`;
+  const consoleCaption = captionText(p.console.summary, lang);
+  const demoCaption = captionText(p.demo.summary, lang);
+  const failedCaption = captionText({ [lang]: { label: p.demo.summary[lang].label, body: ui.demo_failed_caption } }, lang);
   return `${hub.partial}
   <main id="main" class="paper-main">
     <div class="paper-container">
@@ -29,13 +36,13 @@ export function renderFeature({ data, urls, lang }) {
         <div class="paper-venue">${esc(feature.hero.eyebrow)}</div>
         <h1 class="paper-title">${esc(feature.hero.title)}</h1>
         <p class="feature-claim">${esc(heroCopy.claim)}</p>
-        <div class="paper-links">${heroCopy.actions.map(([href, label, primary]) => `<a class="btn ${primary ? 'btn-primary' : 'btn-secondary'}" href="${href}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`).join('')}</div>
+        <div class="paper-links">${heroCopy.actions.map(([href, label, primary]) => `<a class="btn ${primary ? 'btn-primary' : 'btn-secondary'}" href="${href}" target="_blank" rel="noopener noreferrer">${esc(label)}${northEast}</a>`).join('')}</div>
       </header>
       <div class="paper-section feature-overview" aria-label="${esc(p.title)}">
         <div class="feature-toolbar">
-          <h2 class="feature-preview-label">${esc(ui.preview_tab)}</h2>
+          <h2 class="feature-preview-label">${esc(ui.preview_title)}</h2>
           <div class="demo-tabs" role="group" aria-label="${esc(p.title)}">
-            <button type="button" class="btn btn-primary" data-preview-tab="preview" aria-pressed="false">${esc(ui.preview_tab)}</button>
+            <button type="button" class="btn btn-primary" data-preview-tab="preview" aria-pressed="true">${esc(ui.preview_tab)}</button>
             <button type="button" class="btn btn-secondary" data-preview-tab="demo" aria-pressed="false">${esc(ui.demo_tab)}</button>
           </div>
         </div>
@@ -50,15 +57,7 @@ export function renderFeature({ data, urls, lang }) {
                 <div class="demo-idle" data-demo-idle><p data-demo-status>${esc(ui.demo_placeholder)}</p><button type="button" class="btn btn-primary" data-demo-retry hidden>${esc(ui.demo_retry)}</button></div>
               </div>
             </div>
-            <figcaption class="paper-caption" data-demo-caption data-caption-normal="${esc(caption(p.demo.summary, lang).slice('<figcaption class="paper-caption">'.length, -'</figcaption>'.length))}" data-caption-failed="${esc(caption({ [lang]: { label: p.demo.summary[lang].label, body: ui.demo_failed_caption } }, lang).slice('<figcaption class="paper-caption">'.length, -'</figcaption>'.length))}" hidden>${esc(caption(p.demo.summary, lang).slice('<figcaption class="paper-caption">'.length, -'</figcaption>'.length))}</figcaption>
-          </figure>
-          <figure class="paper-figure">
-            <div class="figure-frame">
-              <div class="feature-surface">
-                ${consoleFigure}
-              </div>
-            </div>
-            ${caption(p.console.summary, lang)}
+            <figcaption class="paper-caption" data-demo-caption data-caption-console="${esc(consoleCaption)}" data-caption-normal="${esc(demoCaption)}" data-caption-failed="${esc(failedCaption)}">${consoleCaption}</figcaption>
           </figure>
         </div>
         ${runtime}
@@ -66,13 +65,13 @@ export function renderFeature({ data, urls, lang }) {
       </div>
       <section class="paper-section feature-metrics aegisflow-kpis" aria-labelledby="eval-title">
         <h2 id="eval-title">${esc(ui.metrics_title)}</h2>
-        <p class="baseline"><span>${esc(ui.baseline_label)}</span> ${esc(feature.metrics.baseline)}</p>
+        <p class="baseline"><span>${esc(ui.baseline_label)}</span> ${esc(feature.metrics.baseline[lang])}</p>
         <ol class="metric-grid">${feature.metrics.items.map((metric) => `<li class="metric"><strong class="metric__value" data-kpi-value="${esc(metric.value)}">${esc(metric.value)}</strong><span class="metric__label">${esc(metric.label[lang])}</span><span class="metric__detail">${esc(metric.detail[lang])}</span></li>`).join('')}</ol>
         ${caption(feature.metrics.caption, lang)}
       </section>
       <section class="paper-section feature-mechanisms" aria-labelledby="mechanisms-title">
         <h2 id="mechanisms-title">${esc(ui.mechanisms_title)}</h2>
-        <ol class="mechanism-list">${feature.mechanisms.items.map((m, i) => `<li class="mechanism"><span class="mechanism__index">0${i + 1}</span><div><h3>${esc(m.title[lang])}</h3><p>${esc(m.body[lang])}</p><a class="mechanism__source" href="${esc(m.source)}" target="_blank" rel="noopener noreferrer">${esc(ui.mechanism_link)}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div></li>`).join('')}</ol>
+        <ol class="mechanism-list">${feature.mechanisms.items.map((m, i) => `<li class="mechanism"><span class="mechanism__index">0${i + 1}</span><div><h3>${esc(m.title[lang])}</h3><p>${esc(m.body[lang])}</p></div></li>`).join('')}</ol>
         <figure class="paper-figure aegisflow-architecture">
           <div class="figure-frame">
             <div class="feature-surface">
@@ -89,7 +88,7 @@ export function renderFeature({ data, urls, lang }) {
         </div>
         <div class="quickstart-bar"><code data-copy-text class="quickstart-code">${feature.quickStart.commands.split('\n').map((line) => `<span class="code-line">${esc(line)}</span>`).join('\n')}</code></div>
         <span id="quick-copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></span>
-        <ul class="quickstart-notes">${feature.quickStart.notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>
+        <ul class="quickstart-notes">${feature.quickStart.notes[lang].map((note) => `<li>${esc(note)}</li>`).join('')}</ul>
         <h3 class="docs-title">${esc(ui.docs_title)}</h3>
         <ul class="doc-list">${feature.quickStart.docs.map((doc) => `<li><a href="${esc(doc.href)}" target="_blank" rel="noopener noreferrer">${esc(doc.label)}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li>`).join('')}</ul>
       </section>

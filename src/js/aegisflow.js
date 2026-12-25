@@ -10,7 +10,9 @@
   let mode = 'preview', loading = false;
   const captionMarkup = (key) => caption.dataset[key].replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   new ResizeObserver(() => {
-    if (mode === 'demo') previewStage.querySelector('.figure-frame').style.minHeight = `${Math.max(media.getBoundingClientRect().height, 0)}px`;
+    const frame = previewStage.closest('.figure-frame');
+    const height = media.getBoundingClientRect().height;
+    if (mode === 'demo' && frame && height > 0) frame.style.minHeight = `${height}px`;
   }).observe(media);
 
   function selectTab(value) {
@@ -24,7 +26,8 @@
     }
     previewStage.hidden = isDemo;
     demoStage.hidden = !isDemo;
-    caption.hidden = !isDemo;
+    caption.hidden = false;
+    caption.innerHTML = captionMarkup(isDemo ? 'captionNormal' : 'captionConsole');
     if (isDemo) loadDemo();
     else {
       loading = false;
@@ -54,11 +57,8 @@
   media.addEventListener('load', function () {
     if (this.getAttribute('src') !== this.dataset.demoSrc || mode !== 'demo') return;
     loading = false;
-    if (mode === 'demo') this.dataset.demoState = 'shown';
-    else {
-      delete this.dataset.demoState;
-      this.removeAttribute('src');
-    }
+    this.dataset.demoState = 'shown';
+    idle.dataset.locked = 'true';
   });
   media.addEventListener('error', failure);
   retry.addEventListener('click', loadDemo);

@@ -10,6 +10,13 @@ export const nonempty = (value) => typeof value === 'string' && value.trim() !==
 export const sameKeys = (a, b) => isObject(a) && isObject(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key));
 const isUrl = (value) => isHttps(value) && URL.canParse(value) && new URL(value).href === value;
 export const VERSION = /^v?\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
+const APPROVED_TERMS = new Set([
+  'SAGA', 'HITL', 'LIFO', 'LANGGRAPH', 'INTERRUPT()', 'AS_OF', 'KV-CACHE', 'ARTIFACT_REF',
+  'MARKDOWN', 'BM25', 'RRF', 'MCP', 'DOCKER', 'COMPOSE', 'V2', 'ENGINE',
+  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'LLM_MODEL', 'EMBEDDING_MODEL', 'ENV', 'ENV.EXAMPLE',
+]);
+const hasEnglishTech = (value) => [...String(value ?? '').matchAll(/[A-Za-z][A-Za-z0-9._()/-]*/g)]
+  .some(([token]) => !APPROVED_TERMS.has(token.toUpperCase()));
 
 export const FOLIO_SOURCES = Object.freeze({
   'css/tokens.css': 'src/css/vendor/tokens.css', 'css/base.css': 'src/css/vendor/base.css',
@@ -51,6 +58,14 @@ export function validate(inputs) {
     if (fields(site.ui, LANGS, 'site.ui')) {
       if (fields(site.ui.en, Object.keys(site.ui.zh ?? {}), 'site.ui.en') && fields(site.ui.zh, Object.keys(site.ui.en ?? {}), 'site.ui.zh')) {
         for (const lang of LANGS) for (const [key, value] of Object.entries(site.ui[lang])) str(value, `site.ui.${lang}.${key}`, key === 'notfound_code');
+        if (site.ui.en.preview_title !== 'Console preview') fail('site.ui.en.preview_title', 'expected console preview title');
+        if (site.ui.zh.preview_title !== '控制台预览') fail('site.ui.zh.preview_title', 'expected console preview title');
+        if (site.ui.en.figure_number !== 'Figure') fail('site.ui.en.figure_number', 'expected Figure');
+        if (site.ui.zh.figure_number !== '图') fail('site.ui.zh.figure_number', 'expected 图');
+        if (site.ui.zh.language_title !== '切换到英文') fail('site.ui.zh.language_title', 'expected Chinese language switch title');
+        if (site.ui.zh.action_source !== '源码') fail('site.ui.zh.action_source', 'expected 源码');
+        if (site.ui.zh.description_home !== '聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。') fail('site.ui.zh.description_home', 'expected organization home description');
+        for (const lang of LANGS) if (/JavaScript SDK/.test(site.ui[lang].console_summary_body ?? '')) fail(`site.ui.${lang}.console_summary_body`, 'TypeScript SDK required');
       }
     }
   }
@@ -103,7 +118,7 @@ export function validate(inputs) {
       if (ref.kind === 'demo' && key === 'gif' && bytes?.toString('ascii', 0, 6) !== 'GIF87a' && bytes?.toString('ascii', 0, 6) !== 'GIF89a') fail(`${at}.${key}`, 'GIF signature missing');
     }
   };
-  const caption = (summary, at) => {
+  const caption = (summary, at, numbered = true) => {
     if (!fields(summary, LANGS, at)) return;
     for (const lang of LANGS) {
       const value = summary[lang];
@@ -112,6 +127,11 @@ export function validate(inputs) {
       const sentences = typeof value.body === 'string' ? value.body.trim().split(lang === 'zh' ? /。|(?<=\!)|(?<=\?) / : /(?<!\d)\.(?!\d)(?:\s+|$)/).filter(Boolean) : [];
       if (sentences.length !== 2) fail(`${at}.${lang}.body`, 'two sentences required');
       if (/来源核对|校验依赖|source dependency/i.test(value.body ?? '')) fail(`${at}.${lang}.body`, 'remove provenance wording');
+      if (numbered) {
+        const prefix = `${site.ui?.[lang]?.figure_number ?? ''} `;
+        const matches = typeof value.label === 'string' && value.label.startsWith(prefix) && /^\d+\.$/.test(value.label.slice(prefix.length));
+        if (!matches) fail(`${at}.${lang}.label`, `expected ${prefix}N. label`);
+      }
     }
   };
   if (fields(a, ['id', 'hero', 'preview', 'metrics', 'mechanisms', 'quickStart'], 'aegisflow')) {
@@ -128,21 +148,34 @@ export function validate(inputs) {
     }
     if (fields(a.metrics, ['title', 'baseline', 'items', 'caption'], 'aegisflow.metrics')) {
       str(a.metrics.title, 'aegisflow.metrics.title');
-      if (a.metrics.baseline !== '60 例 · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17') fail('aegisflow.metrics.baseline', 'fixed baseline mismatch');
+      if (fields(a.metrics.baseline, LANGS, 'aegisflow.metrics.baseline')) {
+        if (a.metrics.baseline.en !== '60 cases · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17') fail('aegisflow.metrics.baseline.en', 'fixed English baseline mismatch');
+        if (a.metrics.baseline.zh !== '60 例 · deepseek-v4.1-flash-1214 · Qwen3-Embedding-8B · 2026-12-17') fail('aegisflow.metrics.baseline.zh', 'fixed Chinese baseline mismatch');
+      }
       for (const [i, m] of list(a.metrics.items, 'aegisflow.metrics.items', 5).entries()) if (fields(m, ['id', 'label', 'value', 'detail'], `metrics[${i}]`)) { translated(m.label, `metrics[${i}].label`); str(m.value, `metrics[${i}].value`); translated(m.detail, `metrics[${i}].detail`); }
       if (a.metrics.items?.map((m) => m.value).join('|') !== '100%|100%|100%|83.3%|99.7%') fail('aegisflow.metrics.items', 'evaluation values or order mismatch');
-      caption(a.metrics.caption, 'aegisflow.metrics.caption');
+      caption(a.metrics.caption, 'aegisflow.metrics.caption', false);
     }
     if (fields(a.mechanisms, ['title', 'items', 'figure'], 'aegisflow.mechanisms')) {
       str(a.mechanisms.title, 'aegisflow.mechanisms.title');
-      for (const [i, m] of list(a.mechanisms.items, 'aegisflow.mechanisms.items', 5).entries()) if (fields(m, ['id', 'title', 'body', 'source'], `mechanisms[${i}]`)) { str(m.id, `mechanisms[${i}].id`); translated(m.title, `mechanisms[${i}].title`); translated(m.body, `mechanisms[${i}].body`); if (!m.source?.startsWith('https://github.com/Ztqing/Aegisflow/blob/main/README.md#') || !isUrl(m.source)) fail(`mechanisms[${i}].source`, 'official README anchor required'); }
+      const mechanismIds = ['guards_saga', 'hitl', 'bitemporal', 'compression', 'rag_mcp'];
+      for (const [i, m] of list(a.mechanisms.items, 'aegisflow.mechanisms.items', 5).entries()) if (fields(m, ['id', 'title', 'body'], `mechanisms[${i}]`)) {
+        str(m.id, `mechanisms[${i}].id`);
+        if (m.id !== mechanismIds[i]) fail(`mechanisms[${i}].id`, `expected ${mechanismIds[i]}`);
+        translated(m.title, `mechanisms[${i}].title`);
+        translated(m.body, `mechanisms[${i}].body`);
+        if (hasEnglishTech(`${m.title.zh ?? ''} ${m.body.zh ?? ''}`)) fail(`mechanisms[${i}].zh`, 'Chinese mechanism copy must not contain English');
+      }
       if (fields(a.mechanisms.figure, ['title', 'ref', 'alt', 'summary'], 'aegisflow.mechanisms.figure')) { str(a.mechanisms.figure.title, 'aegisflow.mechanisms.figure.title'); picture(a.mechanisms.figure.ref, 'aegisflow.mechanisms.figure.ref', ['lightbox']); translated(a.mechanisms.figure.alt, 'aegisflow.mechanisms.figure.alt'); caption(a.mechanisms.figure.summary, 'aegisflow.mechanisms.figure.summary'); }
     }
     if (fields(a.quickStart, ['title', 'commands', 'notes', 'docs', 'copy'], 'aegisflow.quickStart')) {
       const q = a.quickStart; str(q.title, 'aegisflow.quickStart.title');
       if (q.commands !== QUICK_START || q.copy !== q.commands) fail('aegisflow.quickStart.commands', 'three verified lines and exact copy required');
       if (/-----BEGIN [A-Z ]+PRIVATE KEY-----|\bsk-[\w-]{20,}\b|\b(?:ghp|gho|ghs)_[A-Za-z0-9]{20,}\b/i.test(q.commands ?? '')) fail('aegisflow.quickStart.commands', 'suspected credential');
-      if (!Array.isArray(q.notes) || q.notes.length < 2 || !q.notes.every(nonempty)) fail('aegisflow.quickStart.notes', 'at least two notes required');
+      if (fields(q.notes, LANGS, 'aegisflow.quickStart.notes')) for (const lang of LANGS) {
+        if (!Array.isArray(q.notes[lang]) || q.notes[lang].length < 2 || !q.notes[lang].every(nonempty)) fail(`aegisflow.quickStart.notes.${lang}`, 'at least two notes required');
+        if (lang === 'zh' && q.notes[lang].some(hasEnglishTech)) fail('aegisflow.quickStart.notes.zh', 'Chinese notes must not contain English');
+      }
       const refs = ['AGENTS.md', 'docs/contracts/SPEC.md', 'docs/contracts/DATA_MODEL.md', 'docs/contracts/API_SSE.md'];
       const docs = list(q.docs, 'aegisflow.quickStart.docs', 4);
       if (docs.length === 4) refs.forEach((r, i) => { if (!fields(docs[i], ['label', 'href'], `quickStart.docs[${i}]`)) return; if (docs[i].href !== `https://github.com/Ztqing/Aegisflow/blob/main/${r}` || docs[i].label !== r.split('/').pop()) fail(`quickStart.docs[${i}]`, 'official document entry point expected'); });

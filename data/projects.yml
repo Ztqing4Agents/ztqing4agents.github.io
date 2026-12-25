@@ -18,8 +18,8 @@ projects:
     npm_package: '@ztqing4agents/dsh-skill-panel'
     install_copy: '@ztqing4agents/dsh-skill-panel'
     summary:
-      en: "An npm plugin for Skills in DeepSeek Harness. Browse the SkillHub marketplace, install a Skill and update it in place."
-      zh: "面向 DeepSeek Harness 的 npm 技能面板。在「技能市场」搜索、安装和原地更新 SkillHub 技能。"
+      en: "A native-style skill management panel for the DeepSeek Harness Web GUI: toggle built-in, local, and marketplace skills losslessly, with built-in SkillHub search and in-place updates."
+      zh: "适用于 DeepSeek Harness Web GUI 的技能管理面板插件，统一管理内置、本地与市场技能并支持无损启停，内置 SkillHub 技能市场与原地更新。"
     tags:
       en: [DeepSeek Harness, Skills, SkillHub]
       zh: [DeepSeek Harness, 技能管理, SkillHub]

@@ -17,7 +17,7 @@ skills:
     kind: Skill
     summary:
       en: "An executable documentation standard for development projects. Organize README and Release notes, keep changelogs consistent, and adopt gate checks and optional agent memory incrementally."
-      zh: "为开发项目提供可执行的文档规范。整理 README 与 Release 说明、维护变更日志，并按项目需要逐步启用手动门禁与可选的 Agent 记忆。"
+      zh: "为开发项目提供可执行的文档规范。整理 README 与 Release 说明、维护变更日志，并按项目需要逐步启用质量门禁与可选的 Agent 记忆。"
     tags:
       en: [Documentation, Agents, Standards, Quality Gates]
       zh: [开发文档, 编码 Agent, 文档规范, 质量门禁]

@@ -77,9 +77,38 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     assert.ok(header.includes('<span class="brand-sep" aria-hidden="true">/</span><span class="brand-page">AegisFlow</span>'));
     assert.ok(header.indexOf('</a><span class="brand-sep"') > 0);
     assert.equal((page.match(/width="1160" height="578"/g) || []).length, 2);
-    assert.equal((page.match(/width="1600" height="1000"/g) || []).length, 4);
+    assert.equal((page.match(/width="1600" height="1000"/g) || []).length, 2);
     for (const img of page.matchAll(/<img[^>]*architecture-(?:light|dark)\.svg[^>]*>/g)) assert.ok(img[0].includes('width="1160" height="578"'));
     for (const img of page.matchAll(/<img[^>]*src="\/aegisflow\/console-(?:light|dark)\.webp[^>]*>/g)) assert.ok(img[0].includes('width="1600" height="1000"'));
+    const figure = page.match(/<div class="media-frame aegisflow-preview__media">\s*<figure class="paper-figure">([\s\S]*?)<\/figure>/);
+    assert.ok(figure, 'single preview figure');
+    assert.equal((figure[1].match(/<figcaption\b/g) || []).length, 1);
+    assert.equal((figure[1].match(/<figure\b/g) || []).length, 0);
+    assert.equal((figure[1].match(/data-media-stage="preview"/g) || []).length, 1);
+    assert.equal((figure[1].match(/data-media-stage="demo"/g) || []).length, 1);
+    const caption = figure[1].match(/<figcaption class="paper-caption"[^>]*>([\s\S]*?)<\/figcaption>/);
+    assert.ok(caption && !caption[0].includes(' hidden'), 'default visible caption');
+    assert.ok(caption[1].startsWith(`<strong>${langPrefix ? '图 1.' : 'Figure 1.'}</strong>`), 'console caption by default');
+    assert.ok(caption[1].includes('TypeScript SDK') && !caption[1].includes('JavaScript SDK'));
+    const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+    assert.ok(decode(caption[0].match(/data-caption-console="([^"]+)"/)[1]).startsWith(`<strong>${langPrefix ? '图 1.' : 'Figure 1.'}</strong>`));
+    assert.ok(decode(caption[0].match(/data-caption-normal="([^"]+)"/)[1]).startsWith(`<strong>${langPrefix ? '图 2.' : 'Figure 2.'}</strong>`));
+    assert.ok(decode(caption[0].match(/data-caption-failed="([^"]+)"/)[1]).includes(langPrefix ? '未能显示 30 秒演示。' : 'The 30-second demo could not be displayed.'));
+    assert.ok(page.includes(`<h2 class="feature-preview-label">${langPrefix ? '控制台预览' : 'Console preview'}</h2>`));
+    assert.ok(page.includes('<button type="button" class="btn btn-primary" data-preview-tab="preview" aria-pressed="true">'));
+    assert.ok(page.includes('<button type="button" class="btn btn-secondary" data-preview-tab="demo" aria-pressed="false">'));
+    const heroLinks = page.match(/<div class="paper-links">([\s\S]*?)<\/div>/)[1];
+    assert.equal((heroLinks.match(/<a class="btn /g) || []).length, 3);
+    assert.equal((heroLinks.match(/<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"\/><\/svg>/g) || []).length, 3);
+    assert.ok(page.includes(`<p class="baseline"><span>${langPrefix ? '离线评测基线' : 'Offline evaluation baseline'}</span> ${langPrefix ? '60 例' : '60 cases'} · deepseek-v4.1-flash-1214`));
+    assert.ok(page.includes(langPrefix ? '10/12 例，版本化事实支持按 as_of 回溯历史状态。' : '10/12 cases — versioned facts support historical as_of queries.'));
+    const notes = page.match(/<ul class="quickstart-notes">([\s\S]*?)<\/ul>/)[1];
+    assert.equal((notes.match(/<li>/g) || []).length, 2);
+    if (langPrefix) assert.ok(notes.includes('需要 Docker Engine 与 Docker Compose v2'));
+    else assert.ok(notes.includes('Docker Engine and Docker Compose v2'));
+    assert.ok(!page.includes('mechanism__source') && !page.includes('README.md#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7'));
+    assert.equal((page.match(/<li class="mechanism">/g) || []).length, 5);
+    assert.equal((page.match(/[A-Za-z]{2,}/g) || []).length > 0, true);
     const quickCopy = page.match(/<div class="quickstart-head">[\s\S]*?<button[^>]*>/)[0];
     assert.equal((quickCopy.match(/data-copy-success=/g) || []).length, 1);
     assert.equal((quickCopy.match(/data-copy-error=/g) || []).length, 1);
@@ -102,13 +131,13 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     // rendered nested elements. Decode the two snapshots before nesting checks.
     const html = raw.replace(/\sdata-caption-(?:normal|failed)="[^"]*"/g, '');
     assert.ok(![...html.matchAll(/\shref="([^"]*)"/g)].some(([, href]) => href.includes('/sitemap.xml')), file);
-    assert.equal([...html.matchAll(/<figcaption\b/g)].length, file.startsWith('aegisflow/') || file.startsWith('zh/aegisflow/') ? 4 : 0, file);
+    assert.equal([...html.matchAll(/<figcaption\b/g)].length, file.startsWith('aegisflow/') || file.startsWith('zh/aegisflow/') ? 3 : 0, file);
     assert.ok(!/<figcaption\b[^>]*>(?:(?!<\/figcaption>)[\s\S])*<figcaption\b/.test(html), file);
-    const demo = raw.match(/<figcaption[^>]+data-caption-normal="([^"]+)"/)?.[1];
-    if (demo) {
-      const decoded = demo.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
-      assert.ok(decoded.startsWith('<strong>Figure 2.</strong>'));
+    const embedded = raw.match(/data-caption-(?:console|normal|failed)="([^"]+)"/)?.[1];
+    if (embedded) {
+      const decoded = embedded.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
       assert.ok(!decoded.includes('<figcaption'));
+      assert.ok(!decoded.includes(' hidden'));
     }
   }
   assert.ok(outputs['llms.txt'].startsWith('# Ztqing4Agents\n\n> '));
@@ -119,7 +148,22 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
   const pageCss = outputs['assets/css/project-page.css'].toString('utf8');
   assert.ok(pageCss.includes('[data-theme="dark"] .media-frame .paper-figure .figure-frame'));
   assert.ok(pageCss.includes('background-color: var(--surface); filter: none;'));
-  assert.ok(!outputs['assets/css/site.css'].toString().includes('.project-card__meta { justify-content: flex-end; }'));
+  assert.ok(pageCss.includes('.media-frame .feature-surface > img:not(.demo-media) { cursor: zoom-in; }'));
+  assert.ok(pageCss.includes('.aegisflow-architecture .feature-surface > img { height: auto; }'));
+  assert.ok(/@media \(max-width: 640px\) \{[\s\S]*?\.metric:last-child \{ grid-column: 1 \/ -1;/.test(pageCss));
+  const siteCss = outputs['assets/css/site.css'].toString();
+  assert.ok(!siteCss.includes('.project-card__meta { justify-content: flex-end; }'));
+  assert.ok(siteCss.includes('.project-card__install .copy-feedback:not([hidden])'));
+  assert.ok(siteCss.includes('clip-path: inset(50%)'));
+  assert.ok(siteCss.includes('.copy-feedback[data-copy-kind="copied"]'));
+  const runtimeJs = outputs['assets/js/aegisflow.js'].toString();
+  assert.ok(runtimeJs.includes("idle.dataset.locked = 'true'"));
+  assert.ok(runtimeJs.includes("caption.hidden = false"));
+  assert.ok(runtimeJs.includes("captionMarkup(isDemo ? 'captionNormal' : 'captionConsole')"));
+  assert.ok(runtimeJs.includes("delete idle.dataset.locked"));
+  assert.ok(!runtimeJs.includes("querySelector('.figure-frame')"));
+  assert.ok(runtimeJs.includes("previewStage.closest('.figure-frame')"));
+  assert.ok(/if \(mode === 'demo' && frame && height > 0\) frame\.style\.minHeight/.test(runtimeJs));
 });
 
 test('missing or one-sided metrics omit meta; existing fields emit as a single line', () => {
