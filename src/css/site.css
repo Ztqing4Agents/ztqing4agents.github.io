@@ -33,6 +33,10 @@
 .copy-feedback[data-copy-kind="copied"] { color: var(--text); font-weight: 500; }
 .copy-feedback[data-copy-kind="failed"] { color: var(--text-secondary); }
 .project-card__install button .icon { pointer-events: none; }
+/* Equivalent of upstream folio-design card-grid icon rules, kept here because
+ * folio.json pins v1.2.8 (no icon styles) and vendor CSS is immutable. */
+.project-card__title a:has(> .project-card__icon) { display: inline-flex; align-items: center; gap: 0.5rem; }
+.project-card__icon { flex: 0 0 auto; width: 1.375rem; height: 1.375rem; border-radius: 6px; border: 1px solid var(--border); object-fit: cover; }
 [data-copy-state="copied"] .icon { display: none; }
 [data-copy-state="copied"]::after { content: "✓"; font-size: 1rem; }
 .not-found { width: min(100% - 3rem, var(--layout-width)); margin-inline: auto; }

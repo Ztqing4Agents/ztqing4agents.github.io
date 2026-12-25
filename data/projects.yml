@@ -2,6 +2,7 @@ projects:
   - id: aegisflow
     name: AegisFlow
     kind: Runtime
+    icon: "/images/icons/aegisflow.svg"
     summary:
       zh: "<strong>高可靠通用多智能体运行时</strong>，把前置硬校验、Saga 逆序回滚、HITL 审批、双时态记忆与可逆上下文压缩下沉到执行层。"
       en: "A <strong>reliable general-purpose multi-agent runtime</strong> with upfront hard validation, reverse-order Saga rollback, HITL approval, bitemporal memory and reversible context compression."
@@ -15,6 +16,7 @@ projects:
   - id: dsh-skill-panel
     name: dsh-skill-panel
     kind: Plugin
+    icon: "/images/icons/dsh-skill-panel.svg"
     npm_package: '@ztqing4agents/dsh-skill-panel'
     install_copy: '@ztqing4agents/dsh-skill-panel'
     summary:

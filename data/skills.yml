@@ -2,6 +2,7 @@ skills:
   - id: folio-design
     name: folio-design
     kind: Skill
+    icon: "/images/icons/folio-design.svg"
     summary:
       en: "A shared design system for personal and organization homepages and project pages. Three-state themes, neutral tokens, responsive layouts and reusable CSS and JavaScript."
       zh: "个人主页、组织主页与项目页的共享设计系统。三态主题、中性灰阶 Token、响应式版式，以及可复用的 CSS 与 JavaScript。"
@@ -15,6 +16,7 @@ skills:
   - id: dev-docs-standards
     name: dev-docs-standards
     kind: Skill
+    icon: "/images/icons/dev-docs-standards.svg"
     summary:
       en: "An executable documentation standard for development projects. Organize README and Release notes, keep changelogs consistent, and adopt gate checks and optional agent memory incrementally."
       zh: "为开发项目提供可执行的文档规范。整理 README 与 Release 说明、维护变更日志，并按项目需要逐步启用质量门禁与可选的 Agent 记忆。"

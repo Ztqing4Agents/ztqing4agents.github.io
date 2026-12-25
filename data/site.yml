@@ -10,9 +10,9 @@ links:
     zh: https://ztqing.github.io/zh/
 ui:
   en:
-    document_home: Ztqing4Agents — Open Source Projects & Agent Skills
+    document_home: Ztqing4Agents · Open-Source Projects for Agents
     description_home: Open-source runtime infrastructure and reusable Agent Skills, with projects you can inspect, run and improve.
-    document_feature: AegisFlow — A reliable multi-agent runtime that enforces guardrails, Saga rollback, human approval, and reversible context in code — not prompts.
+    document_feature: AegisFlow · Reliable Multi-Agent Runtime
     description_feature: AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.
     document_not_found: Page Not Found
     description_not_found: The requested page could not be found. Return to the English or Chinese home page.
@@ -28,7 +28,7 @@ ui:
     homepage: Homepage
     language_switch: 中
     language_href: en
-    language_title: 切换到英文
+    language_title: Switch to Chinese
     language_name: zh-CN
     theme_system: "Theme: System (click to switch)"
     theme_light: "Theme: Light (click to switch)"
@@ -41,7 +41,7 @@ ui:
     action_releases: Releases
     action_npm: npm
     action_skillhub: SkillHub
-    action_source: 源码
+    action_source: Source
     action_changelog: Changelog
     copy_label: Copy package name
     copy_success: Copied
@@ -79,9 +79,9 @@ ui:
     metrics_caption_body: These measurements describe the offline baseline, not a general performance guarantee. The five scenarios share this fixed dataset, model configuration and evaluation date.
     feature_spec: SPEC
   zh:
-    document_home: Ztqing4Agents — 开源项目与 Agent Skills
+    document_home: Ztqing4Agents · 面向 Agent 的开源项目
     description_home: 聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。
-    document_feature: AegisFlow — 将前置校验、Saga 回滚、人工审批、双时态记忆与可逆上下文压缩下沉到代码层的通用多智能体运行时。
+    document_feature: AegisFlow · 高可靠通用多智能体运行时
     description_feature: AegisFlow 将前置校验、Saga 补偿、人工审批、双时态记忆与可逆上下文压缩集成到运行时。
     document_not_found: Page Not Found
     description_not_found: 未找到所请求的页面，可返回中文或英文主页。

@@ -19,6 +19,7 @@ export function readTree(root) {
   for (const key of ['copy.js', 'aegisflow.js']) entries[`assets/js/${key}`] = readFileSync(localPath(root, `src/js/${key}`));
   for (const key of ['console-light.webp', 'console-dark.webp', 'architecture-light.svg', 'architecture-dark.svg', 'demo-30s.gif']) entries[`aegisflow/${key}`] = readFileSync(localPath(root, `public/aegisflow/${key}`));
   entries['images/og-preview.jpg'] = readFileSync(localPath(root, 'public/images/og-preview.jpg'));
+  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) entries[`images/icons/${key}`] = readFileSync(localPath(root, `public/images/icons/${key}`));
   return assetTree(entries);
 }
 export function readJson(file, fallback) {

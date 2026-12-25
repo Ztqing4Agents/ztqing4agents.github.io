@@ -62,8 +62,19 @@ export function validate(inputs) {
         if (site.ui.zh.preview_title !== '控制台预览') fail('site.ui.zh.preview_title', 'expected console preview title');
         if (site.ui.en.figure_number !== 'Figure') fail('site.ui.en.figure_number', 'expected Figure');
         if (site.ui.zh.figure_number !== '图') fail('site.ui.zh.figure_number', 'expected 图');
+        if (site.ui.en.language_title !== 'Switch to Chinese') fail('site.ui.en.language_title', 'expected English language switch title');
         if (site.ui.zh.language_title !== '切换到英文') fail('site.ui.zh.language_title', 'expected Chinese language switch title');
+        if (site.ui.en.action_source !== 'Source') fail('site.ui.en.action_source', 'expected Source');
         if (site.ui.zh.action_source !== '源码') fail('site.ui.zh.action_source', 'expected 源码');
+        for (const [key, expected] of Object.entries({
+          'en.document_home': 'Ztqing4Agents · Open-Source Projects for Agents',
+          'zh.document_home': 'Ztqing4Agents · 面向 Agent 的开源项目',
+          'en.document_feature': 'AegisFlow · Reliable Multi-Agent Runtime',
+          'zh.document_feature': 'AegisFlow · 高可靠通用多智能体运行时',
+        })) {
+          const [lang, field] = key.split('.');
+          if (site.ui[lang][field] !== expected) fail(`site.ui.${key}`, `expected ${expected}`);
+        }
         if (site.ui.zh.description_home !== '聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。') fail('site.ui.zh.description_home', 'expected organization home description');
         for (const lang of LANGS) if (/JavaScript SDK/.test(site.ui[lang].console_summary_body ?? '')) fail(`site.ui.${lang}.console_summary_body`, 'TypeScript SDK required');
       }
@@ -89,8 +100,10 @@ export function validate(inputs) {
     }
   };
   const card = (item, allowed, targets, at, types, optional = []) => {
-    if (!fields(item, ['id', 'name', 'kind', 'summary', 'tags', 'actions', ...optional], at)) return;
+    const allOptional = ['icon', ...optional];
+    if (!fields(item, ['id', 'name', 'kind', 'summary', 'tags', 'actions', ...allOptional], at)) return;
     if (item.id !== at) fail(`${at}.id`, 'unexpected section membership');
+    if (!isLocal(item.icon) || item.icon !== `/images/icons/${item.id}.svg` || !assets[item.icon.slice(1)]?.bytes?.length) fail(`${at}.icon`, 'local matching icon asset required');
     str(item.name, `${at}.name`); str(item.kind, `${at}.kind`);
     if (!types.includes(item.kind)) fail(`${at}.kind`, 'wrong card type');
     translated(item.summary, `${at}.summary`);
@@ -187,7 +200,9 @@ export function validate(inputs) {
     const bytes = asset.bytes;
     if (key.endsWith('.svg')) {
       const svg = bytes.toString('utf8');
-      if (!/<svg\b[^>]*\bviewBox="0 0 1160 578"/.test(svg) || /<script\b|<foreignObject\b|\son\w+=|(?:href|url\()\s*["']?(?:https?:|file:)/i.test(svg)) fail(`assets.${key}`, 'invalid architecture SVG');
+      if (/<script\b|<foreignObject\b|\son\w+=|(?:href|url\()\s*["']?(?:https?:|file:)/i.test(svg)) fail(`assets.${key}`, 'unsafe SVG');
+      if (key.startsWith('aegisflow/') && !/<svg\b[^>]*\bviewBox="0 0 1160 578"/.test(svg)) fail(`assets.${key}`, 'invalid architecture SVG');
+      if (key.startsWith('images/icons/') && !/<svg\b[^>]*\bxmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(svg)) fail(`assets.${key}`, 'invalid brand icon SVG');
     }
     if (key.endsWith('.jpg') && bytes.subarray(0, 3).toString('hex') !== 'ffd8ff') fail(`assets.${key}`, 'JPEG signature missing');
     if (key.endsWith('.webp') && (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP')) fail(`assets.${key}`, 'WebP signature missing');

@@ -30,15 +30,37 @@ function onlyStats(versionValue, downloadsValue) {
 
 test('four localized routes, 404, resources, sitemap and llms all match inputs', () => {
   const outputs = onlyStats('1.2.1', 348).outputs;
-  assert.equal(Object.keys(outputs).length, 27);
+  assert.equal(Object.keys(outputs).length, 31);
   assert.deepEqual(finalOutputs(outputs, input.assets, {vendor: input.vendor}).errors, []);
   for (const langPrefix of ['', 'zh/']) {
     const home = outputs[`${langPrefix}index.html`].toString('utf8');
+    const ui = input.data.site.ui[langPrefix ? 'zh' : 'en'];
+    const lang = langPrefix ? 'zh' : 'en';
+    assert.ok(home.includes(`<title>${ui.document_home}</title>`), `${lang}: home title`);
+    if (!langPrefix) assert.ok(!/[\u4e00-\u9fff]/.test(home.replace(/<a class="lang-toggle"[^>]*>[\s\S]*?<\/a>/g, '')), 'en: no Chinese residue in English home');
+    assert.ok(home.includes(ui.action_source), `${lang}: action_source`);
     assert.equal((home.match(/class="projects-grid"/g) || []).length, 2);
     const cards = [...home.matchAll(/<article class="project-card" data-card-id="([^"]+)">([\s\S]*?)<\/article>/g)];
     assert.equal(cards.length, 4);
+    const primaryButtons = [...home.matchAll(/<a class="btn (btn-primary|btn-secondary)"[^>]*>([^<]*)</g)];
+    assert.equal(primaryButtons.length, 12);
+    assert.equal(primaryButtons.filter(([, variant]) => variant === 'btn-primary').length, 1, `${lang}: only AegisFlow project button is primary`);
     for (const [, id, markup] of cards) {
       const data = [...input.data.projects.projects, ...input.data.skills.skills].find((item) => item.id === id);
+      const icon = markup.match(/<h3 class="project-card__title"><a href="([^"]+)"([^>]*)><img class="project-card__icon" src="([^"]+)" alt="" width="22" height="22" decoding="async">([^<]+)<\/a><\/h3>/);
+      assert.ok(icon, `${id}: icon before title text`);
+      assert.equal(icon[4], data.name, `${id}: card title text`);
+      assert.equal(icon[3], `/images/icons/${id}.svg?v=${version(input.assets[`images/icons/${id}.svg`].bytes)}`, `${id}: hashed local icon`);
+      assert.equal(icon[3].split('?')[0], data.icon, `${id}: icon matches data`);
+      if (icon[1].startsWith('https://')) assert.equal(icon[2], ' target="_blank" rel="noopener noreferrer"', `${id}: external title`);
+      else assert.equal(icon[2], '', `${id}: internal title`);
+      const actions = [...markup.matchAll(/<a class="btn (btn-primary|btn-secondary)"([^>]*)>([^<]*)</g)];
+      assert.equal(actions.length, data.actions.length, `${id}: action count`);
+      for (const [index, [, variant, attrs]] of actions.entries()) {
+        const expected = data.actions[index].kind === 'project' ? 'btn-primary' : 'btn-secondary';
+        assert.equal(variant, expected, `${id}: ${data.actions[index].kind} variant`);
+        assert.equal(attrs.includes('target="_blank"'), data.actions[index].kind !== 'project', `${id}: external action attrs`);
+      }
       const tags = markup.match(/<ul class="project-tags"[^>]*>([\s\S]*?)<\/ul>/);
       assert.ok(tags, id);
       const actual = [...tags[1].matchAll(/<li class="tag[^"]*">([^<]+)<\/li>/g)].map((match) => match[1]);
@@ -50,11 +72,6 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
       assert.ok(meta, `${id}: meta row above title`);
       assert.ok(meta[1].includes(`<span class="tag tag--kind">${data.kind}</span>`), `${id}: kind in meta`);
       assert.ok(!/<div class="project-card__head">/.test(markup), `${id}: no legacy head`);
-      const title = markup.match(/<h3 class="project-card__title"><a href="([^"]+)"([^>]*)>([^<]+)<\/a><\/h3>/);
-      assert.ok(title, `${id}: standalone card title`);
-      assert.equal(title[3], data.name, `${id}: card title text`);
-      if (title[1].startsWith('https://')) assert.equal(title[2], ' target="_blank" rel="noopener noreferrer"', `${id}: external title`);
-      else assert.equal(title[2], '', `${id}: internal title`);
     }
     assert.equal((home.match(/class="project-card__meta"/g) || []).length, 4);
     assert.equal((home.match(/data-package-stats=/g) || []).length, 1);
@@ -69,6 +86,9 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     assert.ok(home.includes('<div class="header-left">\n        <a class="brand brand--home"'));
     assert.ok(home.includes(formatStat({ version: '1.2.1', downloads: 348 }, langPrefix ? 'zh' : 'en')));
     const page = outputs[`${langPrefix}aegisflow/index.html`].toString('utf8');
+    assert.ok(page.includes(`<title>${ui.document_feature}</title>`), `${lang}: feature title`);
+    if (!langPrefix) assert.ok(!/[\u4e00-\u9fff]/.test(page.replace(/<a class="lang-toggle"[^>]*>[\s\S]*?<\/a>/g, '')), 'en: no Chinese residue in English feature');
+    assert.equal((page.match(/<div class="paper-links">([\s\S]*?)<\/div>/)[1].match(/btn-primary/g) || []).length, 1, `${lang}: one hero primary`);
     const header = page.match(/<header class="site-header">([\s\S]*?)<\/header>/)[1];
     assert.ok(!/<(?:div|a|nav|span)\b[^>]*\shidden(?:\s|>)/.test(header));
     assert.ok(!header.includes('header-links'));
@@ -153,6 +173,8 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
   assert.ok(/@media \(max-width: 640px\) \{[\s\S]*?\.metric:last-child \{ grid-column: 1 \/ -1;/.test(pageCss));
   const siteCss = outputs['assets/css/site.css'].toString();
   assert.ok(!siteCss.includes('.project-card__meta { justify-content: flex-end; }'));
+  assert.ok(siteCss.includes('.project-card__title a:has(> .project-card__icon) { display: inline-flex; align-items: center; gap: 0.5rem; }'));
+  assert.ok(siteCss.includes('.project-card__icon { flex: 0 0 auto; width: 1.375rem; height: 1.375rem; border-radius: 6px; border: 1px solid var(--border); object-fit: cover; }'));
   assert.ok(siteCss.includes('.project-card__install .copy-feedback:not([hidden])'));
   assert.ok(siteCss.includes('clip-path: inset(50%)'));
   assert.ok(siteCss.includes('.copy-feedback[data-copy-kind="copied"]'));
@@ -217,6 +239,7 @@ test('404 provides both home routes and no canonical; vendor and managed media s
   for (const target of Object.values(vendor.files)) assert.ok(readFileSync(path.join(root, target)).length > 0);
   const fingerprint = (bytes) => createHash('sha256').update(bytes).digest('hex');
   for (const key of ['console-light.webp', 'console-dark.webp', 'architecture-light.svg', 'architecture-dark.svg', 'demo-30s.gif']) assert.equal(fingerprint(empty[`aegisflow/${key}`]), fingerprint(readFileSync(path.join(root, 'public/aegisflow', key))));
+  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) assert.equal(fingerprint(empty[`images/icons/${key}`]), fingerprint(readFileSync(path.join(root, 'public/images/icons', key))));
   assert.ok(empty['aegisflow/index.html'].toString().includes('<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v='));
   assert.equal(empty['assets/js/copy.js'].toString().trim().split('\n').length < 30, true);
   assert.equal(empty['assets/js/theme-boot.js'], undefined);
@@ -230,7 +253,7 @@ test('404 provides both home routes and no canonical; vendor and managed media s
 test('build reads only local inputs and reproduces all bytes after a cache change', () => {
   const first = build(root);
   const a = Object.fromEntries(Object.entries(first.outputs).map(([k, v]) => [k, createHash('sha256').update(v).digest('hex')]));
-  assert.equal(Object.keys(a).length, 27);
+  assert.equal(Object.keys(a).length, 31);
   const second = build(root);
   assert.deepEqual(Object.fromEntries(Object.entries(second.outputs).map(([k, v]) => [k, createHash('sha256').update(v).digest('hex')])), a);
   const third = onlyStats('v1.2.1', 1000);

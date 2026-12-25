@@ -144,10 +144,44 @@ test('contract rejects legacy baseline, notes, mechanisms and UI wording', () =>
   legacyUi.data.site.ui.zh.figure_number = 'Figure';
   legacyUi.data.site.ui.zh.console_summary_body = '浏览器控制台与 JavaScript SDK 经由 FastAPI 网关进入。';
   legacyUi.data.site.ui.zh.description_home = '开源运行时基础设施与可复用的 Agent Skills，提供可检查、可运行、可持续改进的项目。';
+  legacyUi.data.site.ui.en.language_title = '切换到英文';
+  legacyUi.data.site.ui.en.action_source = '源码';
+  legacyUi.data.site.ui.en.document_home = 'Ztqing4Agents — Open Source Projects & Agent Skills';
+  legacyUi.data.site.ui.zh.document_feature = 'AegisFlow — 将前置校验、Saga 回滚、人工审批、双时态记忆与可逆上下文压缩下沉到代码层的通用多智能体运行时。';
   assert.ok(validate(legacyUi).errors.some((x) => x.includes('preview_title')));
   assert.ok(validate(legacyUi).errors.some((x) => x.includes('figure_number')));
   assert.ok(validate(legacyUi).errors.some((x) => x.includes('console_summary_body')));
   assert.ok(validate(legacyUi).errors.some((x) => x.includes('description_home')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('site.ui.en.language_title')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('site.ui.en.action_source')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('site.ui.en.document_home')));
+  assert.ok(validate(legacyUi).errors.some((x) => x.includes('site.ui.zh.document_feature')));
+});
+
+test('card icon contract requires a local matching SVG and rejects external or invalid paths', () => {
+  assert.deepEqual(validate(base).errors, []);
+  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) {
+    assert.ok(base.assets[`images/icons/${key}`]?.bytes?.length, key);
+  }
+  for (const [section, id] of [['projects.projects', 'aegisflow'], ['projects.projects', 'dsh-skill-panel'], ['skills.skills', 'folio-design'], ['skills.skills', 'dev-docs-standards']]) {
+    const [group, listKey] = section.split('.');
+    const entries = (clone) => clone.data[group][listKey];
+    const badIcon = structuredClone(base);
+    entries(badIcon).find((entry) => entry.id === id).icon = 'https://raw.githubusercontent.com/example/icon.svg';
+    assert.ok(validate(badIcon).errors.some((x) => x.startsWith(`${id}.icon`)), `${id}: external icon rejected`);
+    const wrongId = structuredClone(base);
+    entries(wrongId).find((entry) => entry.id === id).icon = '/images/icons/aegisflow.svg';
+    if (id !== 'aegisflow') assert.ok(validate(wrongId).errors.some((x) => x.startsWith(`${id}.icon`)), `${id}: mismatched icon rejected`);
+    const traversal = structuredClone(base);
+    entries(traversal).find((entry) => entry.id === id).icon = `/images/icons/${id}/../${id}.svg`;
+    assert.ok(validate(traversal).errors.some((x) => x.startsWith(`${id}.icon`)), `${id}: traversal icon rejected`);
+    const missing = structuredClone(base);
+    delete missing.assets[`images/icons/${id}.svg`];
+    assert.ok(validate(missing).errors.some((x) => x.startsWith(`${id}.icon`)), `${id}: missing asset rejected`);
+    const absent = structuredClone(base);
+    delete entries(absent).find((entry) => entry.id === id).icon;
+    assert.ok(validate(absent).errors.some((x) => x.startsWith(`${id}.icon`)), `${id}: absent field rejected`);
+  }
 });
 
 test('failure during an actual dist swap restores the previous directory', () => {
