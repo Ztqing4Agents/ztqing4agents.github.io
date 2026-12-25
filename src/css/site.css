@@ -1,17 +1,9 @@
 /* Organization layout and shared controls. FOLIO remains the source of tokens. */
-.home-intro { padding-bottom: clamp(1.5rem, 3vw, 2rem); }
-.home-section { padding-top: clamp(2rem, 4vw, 2.75rem); }
-.home-section--skills { padding-bottom: clamp(3rem, 6vw, 4.5rem); }
-.section-title { letter-spacing: -0.02em; }
+/* Match ztqing4sci.github.io: 24px–32px above, 40px–64px below the 2×2 grid. */
+.projects-grid { padding-top: clamp(1.5rem, 3vw, 2rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
 .header-left { min-width: 0; }
-@media (max-width: 640px) {
-  .section-head { gap: 0.625rem; }
-  .section-more { font-size: 0.8125rem; }
-}
 @media (max-width: 340px) {
   .brand--home .brand-name { display: inline; }
-  .section-head { flex-wrap: wrap; }
-  .section-rule { display: none; }
 }
 .copy-feedback:not([hidden]) {
   display: block;
@@ -19,24 +11,8 @@
   font-size: 0.75rem;
   line-height: 1.5;
 }
-.project-card__install .copy-feedback:not([hidden]) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
 .copy-feedback[data-copy-kind="copied"] { color: var(--text); font-weight: 500; }
 .copy-feedback[data-copy-kind="failed"] { color: var(--text-secondary); }
-.project-card__install button .icon { pointer-events: none; }
-/* Equivalent of upstream folio-design card-grid icon rules, kept here because
- * folio.json pins v1.2.8 (no icon styles) and vendor CSS is immutable. */
-.project-card__title a:has(> .project-card__icon) { display: inline-flex; align-items: center; gap: 0.5rem; }
-.project-card__icon { flex: 0 0 auto; width: 1.375rem; height: 1.375rem; border-radius: 6px; border: 1px solid var(--border); object-fit: cover; }
 [data-copy-state="copied"] .icon { display: none; }
 [data-copy-state="copied"]::after { content: "✓"; font-size: 1rem; }
 .not-found { width: min(100% - 3rem, var(--layout-width)); margin-inline: auto; }

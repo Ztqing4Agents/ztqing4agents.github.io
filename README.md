@@ -5,7 +5,7 @@ Ztqing4Agents 组织主页，发布开源项目与 Agent Skills，并提供 Aegi
 ## 数据与源码
 
 - `data/site.yml`：站点地址、外链与中英文界面文案。
-- `data/projects.yml`、`data/skills.yml`：首页卡片、标签、安装命令与操作链接。
+- `data/projects.yml`：单一首页卡片清单（项目与技能）、标签、操作链接和动态版本来源（`npm_package`、`github_release` 或 `github_tag_prefix`）。
 - `data/aegisflow.yml`：AegisFlow 专题页的文案、指标、机制与快速开始。
 - `src/templates/`、`src/css/`、`src/js/`：页面模板、站点样式与交互脚本。
 - `src/css/vendor/`、`src/js/vendor/`：由 `folio.json` 锁定的 folio-design 资源，禁止手改。
@@ -21,7 +21,7 @@ npm run check            # 校验数据契约与锁定资源
 npm run build            # 离线构建到 dist/
 ```
 
-`npm run fetch-stats` 可刷新 `.cache/stats.json` 中的 npm 包版本与下载统计；构建仅读取本地缓存，不访问网络。`dist/` 是构建产物，不纳入版本控制。
+`npm run stats` 刷新 `.cache/stats.json` 中声明的 npm 版本与下载量、GitHub Release 版本及带前缀的 Skill tag 版本。GitHub Release 无正式发布时回退到最近 tag；可选 `GITHUB_TOKEN` 用于认证。取数每请求 3 秒超时，失败时保留旧值，不阻断后续来源。构建仅读取本地缓存，可离线运行；`dist/` 不纳入版本控制。
 
 ## folio-design 同步
 

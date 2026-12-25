@@ -16,11 +16,8 @@ ui:
     description_feature: AegisFlow combines upfront validation, Saga compensation, human approval, bitemporal memory and reversible context compression.
     document_not_found: Page Not Found
     description_not_found: The requested page could not be found. Return to the English or Chinese home page.
-    page_intro_title: Open-source projects and Agent Skills
-    page_intro_subtitle: Runtime infrastructure and reusable tools for working with AI agents.
-    projects_title: Projects
-    skills_title: Agent Skills
-    skills_more: Skills Repository
+    page_intro_title: "Projects"
+    page_intro_subtitle: "Open-source runtime infrastructure and reusable tools for AI agents."
     skip: Skip to main content
     brand_home: Ztqing4Agents home
     header_links_label: External links
@@ -43,7 +40,6 @@ ui:
     action_skillhub: SkillHub
     action_source: Source
     action_changelog: Changelog
-    copy_label: Copy package name
     copy_success: Copied
     copy_error: Copy failed — select the text and copy it manually.
     preview_title: Console preview
@@ -83,13 +79,10 @@ ui:
     description_home: 聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。
     document_feature: AegisFlow · 高可靠通用多智能体运行时
     description_feature: AegisFlow 将前置校验、Saga 补偿、人工审批、双时态记忆与可逆上下文压缩集成到运行时。
-    document_not_found: Page Not Found
+    document_not_found: "页面未找到"
     description_not_found: 未找到所请求的页面，可返回中文或英文主页。
-    page_intro_title: 开源项目与 Agent Skills
-    page_intro_subtitle: 面向 AI Agent 协作的运行时基础设施与可复用工具。
-    projects_title: 开源项目
-    skills_title: 技能目录
-    skills_more: 查看技能源仓
+    page_intro_title: "开源项目"
+    page_intro_subtitle: "面向 AI Agent 协作的运行时基础设施与可复用工具。"
     skip: 跳到主要内容
     brand_home: Ztqing4Agents 主页
     header_links_label: 外部链接
@@ -112,7 +105,6 @@ ui:
     action_skillhub: SkillHub
     action_source: 源码
     action_changelog: 变更日志
-    copy_label: 复制包名
     copy_success: 已复制
     copy_error: 复制失败，请选中文本并手动复制。
     preview_title: 控制台预览

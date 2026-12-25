@@ -4,7 +4,7 @@ export function escapeHtml(value) {
 }
 export const esc = escapeHtml;
 
-/** An explicit, balanced exception for emphasis stored in YAML summaries. */
+/** Keep escaped paragraph text; balanced strong tags are legacy input only. */
 export function trustedText(text) {
   if (typeof text !== 'string' || text.includes('<') && !/<\/?strong>/.test(text)) throw new TypeError('Unsupported summary markup');
   const stack = [];

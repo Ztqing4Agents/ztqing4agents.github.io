@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Fetch package metrics independently, always leaving a usable cache. */
+/** Fetch declared versions and npm downloads independently. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { load, JSON_SCHEMA } from 'js-yaml';

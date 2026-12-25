@@ -4,7 +4,8 @@ import { FAVICON_DATA_URI } from './marks.mjs';
 import { pages } from '../../scripts/lib/links.mjs';
 
 export function head({ route, lang, data, urls }) {
-  const { site, projects, skills } = data;
+  const { site } = data;
+  const copy = site.ui[lang];
   const canonical = urls(`${route.key}.en`, lang, 'page');
   const alternates = ['en', 'zh'].map((code) => [code === 'zh' ? 'zh-CN' : 'en', urls(`${route.key}.${code}`, lang, 'page')]);
   const link = (key, kind) => `<link rel="${kind}" href="${esc(urls(key, lang, 'asset'))}">`;
@@ -16,10 +17,10 @@ export function head({ route, lang, data, urls }) {
   <meta name="theme-color" content="#FFFFFF">
   <script>theme-boot</script>
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
-  <title>${esc(site.ui.en.document_not_found)}</title>
-  <meta name="description" content="${esc(site.ui.en.description_not_found)}">
-  <meta property="og:title" content="${esc(site.ui.en.document_not_found)}">
-  <meta property="og:description" content="${esc(site.ui.en.description_not_found)}">
+  <title>${esc(copy.document_not_found)}</title>
+  <meta name="description" content="${esc(copy.description_not_found)}">
+  <meta property="og:title" content="${esc(copy.document_not_found)}">
+  <meta property="og:description" content="${esc(copy.description_not_found)}">
   <meta property="og:image" content="${esc(urls('images/og-preview.jpg', lang, 'asset'))}">
   ${link('assets/css/tokens.css', 'stylesheet')}
   ${link('assets/css/base.css', 'stylesheet')}
@@ -59,20 +60,27 @@ ${pages().map(({ key, lang }) => {
 }
 
 export function llmsText({ data, urls }) {
-  const { site, projects, skills } = data;
+  const { site } = data;
+  const entries = data.projects.projects;
   const lines = [`# ${site.org_name}`, '', `> ${site.ui.en.description_home}`, '', '## Projects', ''];
-  for (const project of projects.projects) {
-    lines.push(`- [${project.name}](${project.actions.find((a) => a.kind === 'code').href}): ${project.summary.en.replace(/<\/?strong>/g, '')}`);
-    const repo = project.actions.find((a) => a.kind === 'code')?.href;
-    if (repo) lines.push(`  - [Source repository](${repo})`);
-    if (project.npm_package) lines.push(`  - [npm package](${project.actions.find((a) => a.kind === 'npm').href})`);
+  for (const project of entries) {
+    const action = (kind) => project.actions.find((candidate) => candidate.kind === kind)?.href;
+    const repo = action('code') ?? action('source');
+    if (!repo) throw new Error(`Missing upstream link for ${project.id}`);
+    lines.push(`- [${project.name}](${repo}): ${project.summary.en}`);
+    lines.push(`  - [${action('source') ? 'Skill source' : 'Source repository'}](${repo})`);
+    if (project.npm_package) lines.push(`  - [npm package](${action('npm')})`);
   }
   lines.push('', '## Agent Skills', '');
-  for (const skill of skills.skills) {
+  for (const skill of entries.filter((project) => project.kind === 'Skill')) {
+    const source = skill.actions.find((a) => a.kind === 'source').href;
+    const skillPath = new URL(source);
+    if (skillPath.hostname !== 'github.com' || !skillPath.pathname.startsWith('/Ztqing4Agents/Skills/tree/main/skills/')) {
+      throw new Error(`Unexpected skill source for ${skill.id}: ${source}`);
+    }
     lines.push(`- [${skill.name}](https://raw.githubusercontent.com/Ztqing4Agents/Skills/main/skills/${skill.id}/SKILL.md): ${skill.summary.en}`);
-    lines.push(`  - [Skill source](${skill.actions.find((a) => a.kind === 'source').href})`);
   }
-  lines.push('', `[Skills repository](${site.links.skills})`, '', '## Documentation', '',
+  lines.push('', '[Skills repository](https://github.com/Ztqing4Agents/Skills)', '', '## Documentation', '',
     ...data.aegisflow.quickStart.docs.map((doc) => `- [${doc.label}](${doc.href})`), '');
   return lines.join('\n');
 }

@@ -1,5 +1,6 @@
 /** Pure stats policy: no files, requests or clock reads. */
 import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -7,6 +8,46 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 export const isoDate = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) && !Number.isNaN(Date.parse(value));
 export const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
+const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
+
+/** Compare two strict numeric semver strings; tolerance is for caller validation only. */
+export function compareSemver(a, b) {
+  const left = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(a), right = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(b);
+  if (!left || !right) throw new TypeError('Expected MAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH');
+  for (let i = 1; i <= 3; i++) {
+    const delta = BigInt(left[i]) - BigInt(right[i]);
+    if (delta) return delta < 0n ? -1 : 1;
+  }
+  return 0;
+}
+
+export function latestPrefixedTag(tags, prefix) {
+  if (!Array.isArray(tags) || typeof prefix !== 'string' || !nonempty(prefix)) return null;
+  let best = null;
+  for (const tag of tags) {
+    if (typeof tag?.name !== 'string' || !tag.name.startsWith(prefix)) continue;
+    const suffix = tag.name.slice(prefix.length);
+    const match = SEMVER.exec(suffix);
+    if (!match) continue;
+    if (!best || compareSemver(`v${suffix}`, best) > 0) best = suffix;
+  }
+  return best && `v${best}`;
+}
+
+function nonempty(value) { return typeof value === 'string' && value.trim() !== ''; }
+
+/** The active declaration is fixed by kind, never by field insertion order. */
+export function versionSource(item) {
+  const keys = isObject(item) ? ['npm_package', 'github_release', 'github_tag_prefix'].filter((key) => own(item, key)) : [];
+  if (keys.length !== 1) return null;
+  const [type] = keys, value = item[type];
+  if (type === 'npm_package') return typeof value === 'string' && validNpmName(value) ? { type, key: value } : null;
+  if (type === 'github_release') return typeof value === 'string' && REPO.test(value) ? { type, key: value, repo: value } : null;
+  if (!isObject(value) || !REPO.test(value.repo) || typeof value.prefix !== 'string' || !PREFIX.test(value.prefix)) return null;
+  return { type, key: `github:${value.repo}#${value.prefix}`, ...value };
+}
 
 export function splitDateRange(start, end, maxDays = 365) {
   if (!Number.isSafeInteger(maxDays) || maxDays < 1) throw new RangeError('maxDays must be a positive integer');
@@ -65,13 +106,24 @@ export function formatDownloads(count, lang) {
 
 /** Version-only, downloads-only and combined lines. Null means render no meta. */
 export function formatStat(entry, lang = 'en') {
+  return formatVersion(entry, lang);
+}
+
+export function formatVersionStat(entry, lang = 'en') {
+  if (isObject(entry) && typeof entry.version === 'string' && /^v\d+\.\d+\.\d+$/.test(entry.version)) {
+    return `v${entry.version.slice(1)}`;
+  }
+  return formatVersion(entry, lang, true);
+}
+
+function formatVersion(entry, lang, versionOnly = false) {
   if (!isObject(entry) || !['en', 'zh'].includes(lang)) return null;
   let version = null, downloads = null;
   if (entry.version !== undefined) {
     if (typeof entry.version !== 'string' || !/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(entry.version)) return null;
     version = `v${entry.version.replace(/^v/, '')}`;
   }
-  if (entry.downloads !== undefined) {
+  if (entry.downloads !== undefined && !versionOnly) {
     if (!isCount(entry.downloads)) return null;
     downloads = formatDownloads(entry.downloads, lang);
   }
@@ -125,16 +177,41 @@ function validNpmName(name) {
  * 3000ms deadline; a field is committed only after all its requests succeed.
  * Returns per-field outcomes rather than throwing on remote/cache errors.
  */
-export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, log = console.error }) {
-  const packages = [];
-  for (const item of manifests) if (own(item, 'npm_package') && typeof item.npm_package === 'string' && !packages.includes(item.npm_package)) packages.push(item.npm_package);
+export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
+  const packages = [], releases = new Map(), tagsByKey = new Map();
+  const add = (key, value) => { if (!key.includes(value)) key.push(value); };
+  for (const item of manifests) {
+    if (!isObject(item)) continue;
+    const keys = ['npm_package', 'github_release', 'github_tag_prefix'].filter((key) => own(item, key));
+    const source = versionSource(item);
+    if (!source) {
+      if (keys.length) log(`[stats] ${item.id}: invalid or ambiguous version declaration; skipped`);
+      continue;
+    }
+    if (source.type === 'npm_package' && typeof source.key === 'string') add(packages, source.key);
+    if (source.type === 'github_release' && !releases.has(source.key)) releases.set(source.key, source.repo);
+    if (source.type === 'github_tag_prefix') {
+      if (!tagsByKey.has(source.key)) {
+        tagsByKey.set(source.key, { ...source, prefixes: [], byPrefix: new Map() });
+      }
+      add(tagsByKey.get(source.key).prefixes, source.prefix);
+      const prefixKey = `github:${source.repo}#${source.prefix}`;
+    }
+  }
   const current = now instanceof Date ? now.toISOString() : String(now);
   if (!isoDate(current)) return { ok: false, updated: {}, errors: ['Invalid clock'], written: false };
   const day = current.slice(0, 10);
   const outcomes = {};
+  for (const [groupKey, source] of [...tagsByKey.entries()]) {
+    outcomes[groupKey] = { prefixes: new Map() };
+    for (const prefix of source.prefixes) {
+      const key = `github:${source.repo}#${prefix}`;
+      if (!own(outcomes, key)) outcomes[key] = { version: {} };
+      outcomes[groupKey].prefixes.set(key, outcomes[key]);
+    }
+  }
   let previous, cacheUsable = true, protectedBytes = null;
   try {
-    const { readFileSync } = await import('node:fs');
     let source;
     try { source = readFileSync(cachePath, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (source !== undefined) {
@@ -147,45 +224,120 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     }
   } catch (error) { cacheUsable = false; protectedBytes = error.code === 'ENOENT' ? null : true; outcomes.cache = { ok: false, error: error.message }; log(`[stats] Existing cache preserved: ${error.message}`); }
 
-  async function getJson(url) {
+  async function getJson(url, headers = {}) {
     const controller = new AbortController();
     let timer;
     const deadline = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('3s deadline')); }, timeoutMs); });
     try {
       return await Promise.race([(async () => {
-        const response = await request(url, { signal: controller.signal });
-        if (!response?.ok) throw new Error(`HTTP ${response?.status}`);
+        const response = await request(url, { signal: controller.signal, headers });
+        if (response?.error) throw new Error(`Request failed: ${response.error.message ?? response.error}`);
+        const status = response?.status;
+        if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error(`Invalid HTTP status: ${String(status)}`);
+        if (response.ok !== true || status !== 200) {
+          controller.abort();
+          return { status, value: null };
+        }
+        if (typeof response.json !== 'function') throw new Error('Response body unavailable');
         const value = await Promise.race([response.json(), deadline]);
-        if (!isObject(value)) throw new Error('Invalid JSON object');
-        return value;
+        return { status, value };
       })(), deadline]);
     } finally { clearTimeout(timer); controller.abort(); }
   }
 
+  const githubHeaders = () => ({ Accept: 'application/vnd.github+json', 'User-Agent': 'ztqing4agents-site/1.0.0', ...(nonempty(githubToken) ? { Authorization: `Bearer ${githubToken.trim()}` } : {}) });
+  const getVersion = async ({ type, key, repo, prefix, prefixes = [] }) => {
+    if (type === 'npm_package') {
+      if (!validNpmName(key)) throw new Error('Invalid npm package name');
+      const { status, value } = await getJson(`https://registry.npmjs.org/${encodeURIComponent(key)}/latest`);
+      if (status !== 200 || value.name !== key || typeof value.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value.version)) throw new Error('Invalid version response');
+      return value.version;
+    }
+    if (type === 'github_release') {
+      const base = `https://api.github.com/repos/${repo}/`;
+      const release = await getJson(`${base}releases/latest`, githubHeaders());
+      if (release.status === 404) {
+        const tags = await getJson(`${base}tags?per_page=1`, githubHeaders());
+        if (tags.status !== 200 || !Array.isArray(tags.value) || tags.value.length === 0) throw new Error('No tags available');
+        // A fallback without a version is still a valid v-prefixed tag.
+        if (!nonempty(tags.value[0]?.name)) throw new Error('Invalid tag response');
+        return tags.value[0].name;
+      }
+      if (release.status !== 200 || typeof release.value.tag_name !== 'string' || !nonempty(release.value.tag_name)) throw new Error('Invalid release response');
+      return release.value.tag_name;
+    }
+    const url = `https://api.github.com/repos/${repo}/tags?per_page=100`;
+    const { status, value } = await getJson(url, githubHeaders());
+    if (status !== 200 || !Array.isArray(value)) throw new Error(`Invalid tags response from ${url} (${status})`);
+    if (prefixes && prefixes.length) {
+      const matched = prefixes.map((tagPrefix) => ({ tagPrefix, version: latestPrefixedTag(value, tagPrefix.split('#').pop()) }));
+      if (matched.some(({ version }) => version === null)) throw new Error('No matching version tag');
+      return matched;
+    }
+    const result = latestPrefixedTag(value, prefix);
+    if (!result) throw new Error('No matching version tag');
+    return result;
+  };
+
   const success = {};
   for (const name of packages) {
     outcomes[name] = {};
-    if (!validNpmName(name)) { outcomes[name].error = 'Invalid npm package name'; log(`[stats] ${name}: invalid npm package name`); continue; }
     try {
-      const data = await getJson(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`);
-      if (data.name !== name || typeof data.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(data.version)) throw new Error('Invalid version response');
-      success[name] = { version: data.version };
+      success[name] = { version: await getVersion({ type: 'npm_package', key: name }) };
       outcomes[name].version = { ok: true };
     } catch (error) { outcomes[name].version = { ok: false, error: error.message }; }
     try {
       let total = 0;
       if (day < '2026-01-01') throw new Error('No downloads interval');
       for (const range of splitDateRange('2026-01-01', day)) {
-        const data = await getJson(`https://api.npmjs.org/downloads/point/${range.start}:${range.end}/${encodeURIComponent(name)}`);
+        const { status, value: data } = await getJson(`https://api.npmjs.org/downloads/point/${range.start}:${range.end}/${encodeURIComponent(name)}`);
+        if (status !== 200) throw new Error(`HTTP ${status}`);
         if (data.package !== name || data.start !== range.start || data.end !== range.end || !isCount(data.downloads) || !Number.isSafeInteger(total + data.downloads)) throw new Error('Invalid downloads response');
         total += data.downloads;
       }
-      success[name] = { ...success[name], downloads: total };
       outcomes[name].downloads = { ok: true };
+      success[name] = { ...success[name], downloads: total };
     } catch (error) { outcomes[name].downloads = { ok: false, error: error.message }; }
     for (const field of ['version', 'downloads']) {
       const state = outcomes[name][field];
       if (!state?.ok) log(`[stats] ${name}.${field}: ${state?.error ?? 'unavailable'}; keeping any valid cached value`);
+    }
+  }
+  for (const [key, repo] of releases) {
+    const state = outcomes[key] = {};
+    try {
+      success[key] = { version: await getVersion({ type: 'github_release', key, repo }) };
+      state.version = { ok: true };
+    } catch (error) {
+      state.version = { ok: false, error: error.message };
+      log(`[stats] ${key}.version: ${error.message}; keeping any valid cached value`);
+    }
+  }
+  const tagGroups = Array.from(tagsByKey.entries());
+  const tagResults = [];
+  for (const [groupKey, group] of tagGroups) {
+    const prefixes = Array.from(outcomes[groupKey].prefixes.keys());
+    try {
+      const matches = await getVersion({ type: 'github_tag_prefix', repo: group.repo, prefixes });
+      tagResults.push({ groupKey, group, matches });
+    } catch (error) { tagResults.push({ groupKey, group, error }); }
+  }
+  for (const result of tagResults) {
+    const { groupKey, group, matches, error } = result || {};
+    const state = outcomes[groupKey];
+    if (!(state.prefixes instanceof Map)) continue;
+    // One request covers every prefix on the same repo, but every published
+    // prefix still has its own independently valid cache scalar and outcome.
+    if (!error) {
+      for (const match of matches) {
+        const { tagPrefix, version } = match;
+        const key = tagPrefix.includes(':') ? tagPrefix : `github:${group.repo}#${tagPrefix}`;
+        success[key] = { version };
+        state.prefixes.get(key).version = { ok: true };
+      }
+    } else for (const prefixKey of Array.from(state.prefixes.keys())) {
+      outcomes[prefixKey].version = { ok: false, error: error.message };
+      log(`[stats] ${prefixKey}.version: ${error.message}; keeping any valid cached value`);
     }
   }
   const next = mergeStats(previous, success, current);

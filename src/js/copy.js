@@ -3,7 +3,7 @@
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-copy-button]');
     if (!button) return;
-    const scope = button.closest('.project-card__install, .feature-quickstart');
+    const scope = button.closest('.feature-quickstart');
     const feedback = document.getElementById(button.getAttribute('aria-describedby'));
     if (!scope || !feedback) return;
     const previous = timers.get(button);

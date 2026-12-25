@@ -2,6 +2,7 @@ import { esc } from './html.mjs';
 import { renderChrome, renderCopyButton } from './chrome.mjs';
 import { northEast } from './marks.mjs';
 import { ROUTES } from '../../scripts/lib/links.mjs';
+import { renderRuntime } from './runtime.mjs';
 
 function captionText(summary, lang) {
   return `<strong>${esc(summary[lang].label)}</strong> ${esc(summary[lang].body)}`;
@@ -24,7 +25,7 @@ export function renderFeature({ data, urls, lang }) {
   const hub = renderChrome({ site, lang, section: feature.hero.title, feature: true, title: ui.document_feature, description: ui.description_feature, canonical: [site.site_url + ROUTES.aegisflow[lang]], alternates: [['en', `${site.site_url}${ROUTES.aegisflow.en}`], ['zh-CN', `${site.site_url}${ROUTES.aegisflow.zh}`], ['x-default', `${site.site_url}${ROUTES.aegisflow.en}`]] });
   const p = feature.preview;
   // Media URLs resolve only at build's fixed-point pass, never from templates.
-  const runtime = '<script type="application/json" data-aegisflow-runtime>{{asset:runtime.aegisflow}}</script>';
+  const runtime = `<script type="application/json" data-aegisflow-runtime>${renderRuntime({ lang, entries: { ui: Object.fromEntries(['demo_placeholder', 'demo_loading', 'demo_retry', 'demo_error', 'demo_failed_caption'].map((key) => [key, ui[key]])), console: { light: p.console.ref.light, dark: p.console.ref.dark }, demo: { src: p.demo.ref.gif, poster: p.demo.ref.poster } } })}</script>`;
   const consoleFigure = `${themedImage(p.console.ref, p.console.alt[lang], urls, lang)}`;
   const consoleCaption = captionText(p.console.summary, lang);
   const demoCaption = captionText(p.demo.summary, lang);

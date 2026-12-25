@@ -4,8 +4,8 @@ projects:
     kind: Runtime
     icon: "/images/icons/aegisflow.svg"
     summary:
-      zh: "<strong>高可靠通用多智能体运行时</strong>，把前置硬校验、Saga 逆序回滚、HITL 审批、双时态记忆与可逆上下文压缩下沉到执行层。"
-      en: "A <strong>reliable general-purpose multi-agent runtime</strong> with upfront hard validation, reverse-order Saga rollback, HITL approval, bitemporal memory and reversible context compression."
+      zh: "高可靠通用多智能体运行时，把前置硬校验、Saga 逆序回滚、HITL 审批、双时态记忆与可逆上下文压缩下沉到执行层。"
+      en: "A reliable general-purpose multi-agent runtime with upfront hard validation, reverse-order Saga rollback, HITL approval, bitemporal memory and reversible context compression."
     tags:
       en: [FastAPI, LangGraph, MCP, TypeScript]
       zh: [FastAPI, LangGraph, MCP, TypeScript]
@@ -13,12 +13,12 @@ projects:
       - { kind: project, href: aegisflow }
       - { kind: code, href: "https://github.com/Ztqing/Aegisflow" }
       - { kind: releases, href: "https://github.com/Ztqing/Aegisflow/releases" }
+    github_release: "Ztqing/Aegisflow"
   - id: dsh-skill-panel
     name: dsh-skill-panel
     kind: Plugin
     icon: "/images/icons/dsh-skill-panel.svg"
     npm_package: '@ztqing4agents/dsh-skill-panel'
-    install_copy: '@ztqing4agents/dsh-skill-panel'
     summary:
       en: "A native-style skill management panel for the DeepSeek Harness Web GUI: toggle built-in, local, and marketplace skills losslessly, with built-in SkillHub search and in-place updates."
       zh: "适用于 DeepSeek Harness Web GUI 的技能管理面板插件，统一管理内置、本地与市场技能并支持无损启停，内置 SkillHub 技能市场与原地更新。"
@@ -29,3 +29,33 @@ projects:
       - { kind: code, href: "https://github.com/Ztqing4Agents/dsh-skill-panel" }
       - { kind: npm, href: "https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel" }
       - { kind: releases, href: "https://github.com/Ztqing4Agents/dsh-skill-panel/releases" }
+  - id: folio-design
+    name: folio-design
+    kind: Skill
+    icon: "/images/icons/folio-design.svg"
+    summary:
+      en: "A shared design system for personal and organization homepages and project pages. Three-state themes, neutral tokens, responsive layouts and reusable styles and interactions."
+      zh: "个人主页、组织主页与项目页的共享设计系统。三态主题、中性灰阶 Token、响应式版式，以及可复用的 CSS 与 JavaScript。"
+    tags:
+      en: [Design System, Themes, Layout, Accessibility]
+      zh: [设计系统, 三态主题, 页面布局, 无障碍]
+    actions:
+      - { kind: skillhub, href: "https://skillhub.cn/skills/indiv-ztqing/folio-design" }
+      - { kind: source, href: "https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design" }
+      - { kind: changelog, href: "https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/folio-design.md" }
+    github_tag_prefix: { repo: "Ztqing4Agents/Skills", prefix: "folio-design/v" }
+  - id: dev-docs-standards
+    name: dev-docs-standards
+    kind: Skill
+    icon: "/images/icons/dev-docs-standards.svg"
+    summary:
+      en: "An executable documentation standard for development projects. Organize README and Release notes, keep changelogs consistent, and adopt gate checks and optional agent memory incrementally."
+      zh: "为开发项目提供可执行的文档规范。整理 README 与 Release 说明、维护变更日志，并按项目需要逐步启用质量门禁与可选的 Agent 记忆。"
+    tags:
+      en: [Documentation, Agents, Standards, Quality Gates]
+      zh: [开发文档, 编码 Agent, 文档规范, 质量门禁]
+    actions:
+      - { kind: skillhub, href: "https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards" }
+      - { kind: source, href: "https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards" }
+      - { kind: changelog, href: "https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/dev-docs-standards.md" }
+    github_tag_prefix: { repo: "Ztqing4Agents/Skills", prefix: "dev-docs-standards/v" }

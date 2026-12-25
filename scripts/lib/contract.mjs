@@ -1,6 +1,6 @@
 /** Pure input validation and file-free link checks. Inputs are never mutated. */
 import { createHash } from 'node:crypto';
-import { isObject, inspectCache, formatStat, isCount, isoDate } from './stats.mjs';
+import { isObject, inspectCache, isCount, isoDate, compareSemver, versionSource } from './stats.mjs';
 import { isHttps, isLocal, pages, LANGS, ROUTES, routes } from './links.mjs';
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -31,10 +31,10 @@ export const QUICK_START = 'git clone https://github.com/Ztqing/Aegisflow.git &&
 export function validate(inputs) {
   const errors = [], warnings = [];
   const fail = (path, message) => errors.push(`${path}: ${message}`);
-  const fields = (obj, allowed, at) => {
+  const fields = (obj, needed, at, optional = []) => {
     if (!isObject(obj)) { fail(at, 'mapping required'); return false; }
-    for (const key of Object.keys(obj)) if (!allowed.includes(key)) fail(`${at}.${key}`, 'unknown field');
-    for (const key of allowed) if (!Object.hasOwn(obj, key)) fail(`${at}.${key}`, 'missing field');
+    for (const key of Object.keys(obj)) if (!needed.includes(key) && !optional.includes(key)) fail(`${at}.${key}`, 'unknown field');
+    for (const key of needed) if (!Object.hasOwn(obj, key)) fail(`${at}.${key}`, 'missing field');
     return true;
   };
   const str = (value, at, digits = false) => { if (!(digits ? typeof value === 'string' && /^\d+$/.test(value) : nonempty(value))) fail(at, 'text required'); };
@@ -44,9 +44,12 @@ export function validate(inputs) {
     return value;
   };
   const { data, assets = {}, statsCache, folio, vendor } = inputs;
-  const { site, projects, skills, aegisflow: a } = isObject(data) ? data : {};
-  if (fields(projects, ['projects'], 'projects')) list(projects.projects, 'projects.projects', 2);
-  if (fields(skills, ['skills'], 'skills')) list(skills.skills, 'skills.skills', 2);
+  const { site, projects, aegisflow: a } = isObject(data) ? data : {};
+  if (isObject(data) && Object.hasOwn(data, 'skills')) fail('skills', 'cards must use the single projects manifest');
+  if (fields(projects, ['projects'], 'projects')) {
+    if (!Array.isArray(projects.projects)) fail('projects.projects', 'expected 4 entries');
+    if (projects.projects?.length !== 4 || projects.projects.some((entry) => entry?.id !== ['aegisflow', 'dsh-skill-panel', 'folio-design', 'dev-docs-standards'][projects.projects.indexOf(entry)])) fail('projects.projects', 'expected aegisflow, dsh-skill-panel, folio-design, dev-docs-standards in order');
+  }
   if (fields(site, ['site_url', 'org_name', 'brand_letter', 'links', 'ui'], 'site')) {
     if (!isHttps(site.site_url) || !URL.canParse(site.site_url) || site.site_url.endsWith('/')) fail('site.site_url', 'HTTPS origin without trailing slash');
     str(site.org_name, 'site.org_name');
@@ -76,12 +79,22 @@ export function validate(inputs) {
           if (site.ui[lang][field] !== expected) fail(`site.ui.${key}`, `expected ${expected}`);
         }
         if (site.ui.zh.description_home !== '聚焦 AI Agent 运行时基础设施与可复用技能规范，开放源码、文档与工程实践。') fail('site.ui.zh.description_home', 'expected organization home description');
+        for (const [lang, field, expected] of [
+          ['en', 'page_intro_title', 'Projects'],
+          ['en', 'page_intro_subtitle', 'Open-source runtime infrastructure and reusable tools for AI agents.'],
+          ['zh', 'page_intro_title', '开源项目'],
+          ['zh', 'page_intro_subtitle', '面向 AI Agent 协作的运行时基础设施与可复用工具。'],
+          ['zh', 'document_not_found', '页面未找到'],
+        ]) if (site.ui[lang][field] !== expected) fail(`site.ui.${lang}.${field}`, `expected ${expected}`);
+        const removedUi = ['projects_title', 'skills_title', 'skills_more', 'copy_label'];
+        for (const lang of LANGS) for (const key of removedUi) if (Object.hasOwn(site.ui[lang], key)) fail(`site.ui.${lang}.${key}`, 'removed UI key');
+        for (const lang of LANGS) for (const key of ['quick_copy_label', 'copy_success', 'copy_error']) str(site.ui[lang][key], `site.ui.${lang}.${key}`);
         for (const lang of LANGS) if (/JavaScript SDK/.test(site.ui[lang].console_summary_body ?? '')) fail(`site.ui.${lang}.console_summary_body`, 'TypeScript SDK required');
       }
     }
   }
   if (fields(folio, ['repo', 'tag', 'basePath', 'files'], 'folio')) {
-    if (folio.repo !== 'Ztqing4Agents/Skills' || folio.tag !== 'folio-design/v1.2.8' || folio.basePath !== 'skills/folio-design/assets') fail('folio', 'unexpected pinned release');
+    if (folio.repo !== 'Ztqing4Agents/Skills' || folio.tag !== 'folio-design/v1.2.10' || folio.basePath !== 'skills/folio-design/assets') fail('folio', 'unexpected pinned release');
     if (!sameKeys(folio.files, FOLIO_SOURCES)) fail('folio.files', 'exact nine-source mapping required');
     for (const [source, target] of Object.entries(FOLIO_SOURCES)) {
       if (folio.files?.[source] !== target) fail(`folio.files.${source}`, `expected ${target}`);
@@ -99,9 +112,9 @@ export function validate(inputs) {
       if (action.kind === 'project' ? !Object.hasOwn(ROUTES, action.href) : action.href !== targets[action.kind]) fail(`${at}.actions[${i}].href`, 'does not match the project entry point');
     }
   };
-  const card = (item, allowed, targets, at, types, optional = []) => {
-    const allOptional = ['icon', ...optional];
-    if (!fields(item, ['id', 'name', 'kind', 'summary', 'tags', 'actions', ...allOptional], at)) return;
+  const card = (item, allowed, targets, at, types = [], optionalFields = [], requiredFields = []) => {
+    if (!fields(item, ['id', 'name', 'kind', 'icon', 'summary', 'tags', 'actions', ...requiredFields], at, optionalFields)) return;
+    if (typeof item.icon !== 'string') return;
     if (item.id !== at) fail(`${at}.id`, 'unexpected section membership');
     if (!isLocal(item.icon) || item.icon !== `/images/icons/${item.id}.svg` || !assets[item.icon.slice(1)]?.bytes?.length) fail(`${at}.icon`, 'local matching icon asset required');
     str(item.name, `${at}.name`); str(item.kind, `${at}.kind`);
@@ -111,16 +124,49 @@ export function validate(inputs) {
       if (!Array.isArray(item.tags[lang]) || item.tags[lang].length < 3 || item.tags[lang].length > 4 || !item.tags[lang].every(nonempty)) fail(`${at}.tags.${lang}`, '3–4 total tags including kind required');
       if (item.tags[lang]?.includes(item.kind)) fail(`${at}.tags.${lang}`, 'kind is a separate, counted pill');
     }
-    actions(item, allowed, targets, at);
+    if (Array.isArray(item.actions)) actions(item, allowed, targets, at);
   };
-  if (fields(projects, ['projects'], 'projects') && list(projects.projects, 'projects.projects', 2).length === 2) {
-    const [runtime, plugin] = projects.projects;
-    card(runtime, ['project', 'code', 'releases'], { project: runtime.id, code: 'https://github.com/Ztqing/Aegisflow', releases: 'https://github.com/Ztqing/Aegisflow/releases' }, 'aegisflow', ['Runtime']);
-    card(plugin, ['code', 'npm', 'releases'], { code: 'https://github.com/Ztqing4Agents/dsh-skill-panel', npm: 'https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel', releases: 'https://github.com/Ztqing4Agents/dsh-skill-panel/releases' }, 'dsh-skill-panel', ['Plugin'], ['npm_package', 'install_copy']);
-    if (plugin.npm_package !== '@ztqing4agents/dsh-skill-panel' || plugin.install_copy !== plugin.npm_package) fail('projects.plugin', 'install copy must be the exact package name');
+  const versions = ['github_release', 'npm_package', 'github_tag_prefix'];
+  function versionDeclaration(item, at) {
+    const types = versionSource(item);
+    if (!types) { fail(`${at}.version_source`, 'exactly one valid npm_package, github_release or github_tag_prefix required'); return; }
+    const { type } = types;
+    const raw = item[type];
+    const valid = type === 'npm_package' ? /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(raw ?? '')
+      : type === 'github_release' ? /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/.test(raw ?? '')
+        : isObject(raw) && /^[A-Za-z0-9._-]+\/v$/.test(raw.prefix ?? '') && /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(raw.repo ?? '');
+    if (!valid) fail(`${at}.${type}`, 'expected repository, npm package or tag prefix without a version');
+    if (type === 'github_tag_prefix' && Object.keys(item[type] ?? {}).length !== 2) fail(`${at}.${type}`, 'exactly repo and prefix required');
   }
-  if (fields(skills, ['skills'], 'skills') && list(skills.skills, 'skills.skills', 2).length === 2) {
-    for (const slug of ['folio-design', 'dev-docs-standards']) card(skills.skills.find((s) => s.id === slug), ['skillhub', 'source', 'changelog'], { skillhub: `https://skillhub.cn/skills/indiv-ztqing/${slug}`, source: `https://github.com/Ztqing4Agents/Skills/tree/main/skills/${slug}`, changelog: `https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/${slug}.md` }, slug, ['Skill']);
+  const entries = fields(projects, ['projects'], 'projects') && Array.isArray(projects.projects) ? projects.projects : [];
+  const [runtime, plugin, folioDesign, devDocs] = entries;
+  if (entries.length === 4) {
+    card(runtime, ['project', 'code', 'releases'], { project: runtime.id, code: 'https://github.com/Ztqing/Aegisflow', releases: 'https://github.com/Ztqing/Aegisflow/releases' }, 'aegisflow', ['Runtime'], versions);
+    card(plugin, ['code', 'npm', 'releases'], { code: 'https://github.com/Ztqing4Agents/dsh-skill-panel', npm: 'https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel', releases: 'https://github.com/Ztqing4Agents/dsh-skill-panel/releases' }, 'dsh-skill-panel', ['Plugin'], versions);
+    if (isObject(plugin) && Object.hasOwn(plugin, 'install_copy')) fail('dsh-skill-panel.install_copy', 'install copy is obsolete');
+    for (const [id, item, type] of [['aegisflow', runtime, 'github_release'], ['dsh-skill-panel', plugin, 'npm_package'], ['folio-design', folioDesign, 'github_tag_prefix'], ['dev-docs-standards', devDocs, 'github_tag_prefix']]) {
+      if (!isObject(item)) continue;
+      versionDeclaration(item, id);
+      for (const kind of versions) if (kind !== type && Object.hasOwn(item, kind)) fail(`${id}.${kind}`, 'multiple version sources');
+    }
+    if (isObject(runtime) && runtime.github_release !== 'Ztqing/Aegisflow') fail('aegisflow.github_release', 'expected repository');
+    if (isObject(plugin) && plugin.npm_package !== '@ztqing4agents/dsh-skill-panel') fail('dsh-skill-panel.npm_package', 'expected package name');
+    for (const [item, slug] of [[folioDesign, 'folio-design'], [devDocs, 'dev-docs-standards']]) {
+      card(item, ['skillhub', 'source', 'changelog'], { skillhub: `https://skillhub.cn/skills/indiv-ztqing/${slug}`, source: `https://github.com/Ztqing4Agents/Skills/tree/main/skills/${slug}`, changelog: `https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/${slug}.md` }, slug, ['Skill'], versions);
+      if (isObject(item) && (item.github_tag_prefix?.repo !== 'Ztqing4Agents/Skills' || item.github_tag_prefix?.prefix !== `${slug}/v`)) fail(`${slug}.github_tag_prefix`, 'expected matching tag prefix');
+    }
+    for (const [id, item, links] of [
+      ['aegisflow', runtime, ['project', 'code', 'releases']],
+      ['dsh-skill-panel', plugin, ['code', 'npm', 'releases']],
+      ['folio-design', folioDesign, ['skillhub', 'source', 'changelog']],
+      ['dev-docs-standards', devDocs, ['skillhub', 'source', 'changelog']],
+    ]) {
+      if (isObject(item) && item.summary && LANGS.some((lang) => typeof item.summary[lang] === 'string' && /<\/?strong\b/i.test(item.summary[lang]))) fail(`${id}.summary`, 'plain text summary required');
+      if (!isObject(item)) continue;
+      const source = versionSource(item);
+      const action = source && links.includes(source.type === 'npm_package' ? 'npm' : source.type === 'github_release' ? 'releases' : 'source');
+      if (!action) fail(`${id}.version_source`, 'source requires its matching card action');
+    }
   }
   const picture = (ref, at, types) => {
     if (!fields(ref, ['kind', ...(ref?.kind === 'demo' ? ['gif', 'poster'] : ref?.kind === 'lightbox' ? ['light', 'dark'] : ['src'])], at)) return;
@@ -212,6 +258,14 @@ export function validate(inputs) {
   // warning, never a build blocker: offline rendering falls back with no meta.
   const cacheCheck = inspectCache(statsCache);
   for (const warning of cacheCheck.errors) if (!warning.endsWith('invalid scalar')) warnings.push(`stats: ${warning}; unrelated valid fields remain eligible`);
+  for (const item of entries) {
+    const source = versionSource(item), scalar = statsCache?.schema === 1 && isObject(statsCache.packages) && source?.key
+      ? statsCache.packages[source.key]?.version : null;
+    if (source?.type === 'github_tag_prefix' && isObject(scalar) && typeof scalar.value === 'string' && VERSION.test(scalar.value)) {
+      try { if (compareSemver(scalar.value, `v${scalar.value.replace(/^v/, '')}`) !== 0) fail(`${item.id}.version`, 'strict numeric semver required for prefixed tags'); }
+      catch { fail(`${item.id}.version`, 'strict numeric semver required for prefixed tags'); }
+    }
+  }
   return { errors, warnings };
 }
 
@@ -219,9 +273,13 @@ export function validate(inputs) {
 export function versionDocument(html, assets) {
   return html.replace(/\s(src|href|poster|data-src|data-demo-src|data-demo-poster)="([^"]+)"/g, (all, attr, url) => {
     const query = url.search(/[?#]/), key = url.slice(1, query < 0 ? undefined : query);
-    if (!url.startsWith('/assets/') || !assets[key]?.bytes) return all;
+    const resource = url.startsWith('/assets/');
+    const copyHome = html.includes('<div class="projects-grid">') && key === 'assets/js/copy.js';
+    const available = ({ ...assets, ...(copyHome ? { 'assets/js/copy.js': { bytes: encode('/* feature pages only */') } } : {}) })[key];
+    const versionable = resource || url.startsWith('/images/icons/') || copyHome;
+    if (!versionable || !available?.bytes) return all;
     const suffix = query < 0 ? '' : url.slice(query).replace(/^\?v=[a-f0-9]+&?/, '?').replace(/^\?/, '&');
-    return ` ${attr}="/${key}?v=${version(encode(assets[key].bytes))}${suffix === '&' ? '' : suffix}"`;
+    return ` ${attr}="/${key}?v=${version(encode(available.bytes))}${suffix === '&' ? '' : suffix}"`;
   });
 }
 
@@ -266,6 +324,23 @@ export function finalOutputs(outputs, assets = {}, options = {}) {
       if (file !== '404.html' && !data.includes(`<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(encode(assets['images/og-preview.jpg']?.bytes))}">`)) errors.push(`${file}: OG image hash mismatch`);
       if (/<script[^>]+\bsrc="[^"]*theme-boot[^"]*"/i.test(data)) errors.push(`${file}: theme-boot must be inline, never a script asset`);
       if (outputs['assets/js/theme-boot.js'] || /\/assets\/js\/theme-boot\.js/.test(data)) errors.push(`${file}: unexpected theme-boot client reference`);
+      const externalScript = /<script\b[^>]*\bsrc="(?:https?:\/\/|\/\/)[^"]+"/i;
+      if (externalScript.test(data)) errors.push(`${file}: external script must be site-local`);
+      for (const [fullTag, open] of data.matchAll(/(<script\b[^>]*>)(<\/script>)?/gi)) {
+        if (/<\s*script\b/i.test(open.slice('<script'.length))) errors.push(`${file}: nested script tag in attributes`);
+        const attributes = [...open.matchAll(/\s+([a-z-]+)(?:="([^"]*)")?/gi)].map((match) => match[0].trim());
+        const opening = open.replace(/^<script\b/, '').replace(/\/?>$/, '');
+        if (attributes.join(' ') !== opening.trim() || attributes.some((attr) => !/^(?:type|src|data-[a-z-]+)="[^"<>]*"$|^(?:defer|async)$|^data-[a-z-]+$/.test(attr))) errors.push(`${file}: malformed script tag ${open}`);
+        if (/\bsrc=/.test(open) && !/^<script\s+src="\/assets\/[a-z0-9._/-]+(?:\?v=[a-f0-9]{8})?"(?:\s+defer)?><\/script>$/.test(fullTag)) errors.push(`${file}: invalid script source or closing tag ${fullTag}`);
+      }
+      const scriptSources = [...data.matchAll(/<script\s+src="([^"]+)"[^>]*>/g)].map((m) => m[1]);
+      if (!scriptSources.some((src) => src.startsWith('/assets/js/theme.js?'))) errors.push(`${file}: theme.js must load from local assets`);
+      if (file === 'aegisflow/index.html' || file === 'zh/aegisflow/index.html') {
+        if (scriptSources.filter((src) => src.startsWith('/assets/js/copy.js?')).length !== 1) errors.push(`${file}: copy.js must load once on the feature page`);
+      }
+      if (file === 'index.html' || file === 'zh/index.html') {
+        if (scriptSources.some((src) => /^\/assets\/js\/copy\.js(?:\?|$)/.test(src))) errors.push(`${file}: copy.js must not load on home`);
+      }
       if (file !== '404.html') {
         const boot = options?.vendor?.['js/theme-boot.js']?.bytes ?? bootSource; // Source verification is supplied by build().
         if (!boot || !data.includes(`<script>${encode(boot).toString('utf8')}</script>`)) errors.push(`${file}: inline theme-boot differs from pinned source`);

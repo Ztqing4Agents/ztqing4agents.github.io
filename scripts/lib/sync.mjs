@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 export const LOCK = JSON.stringify({
-  repo: 'Ztqing4Agents/Skills', tag: 'folio-design/v1.2.8', basePath: 'skills/folio-design/assets',
+  repo: 'Ztqing4Agents/Skills', tag: 'folio-design/v1.2.10', basePath: 'skills/folio-design/assets',
   files: {
     'css/tokens.css': 'src/css/vendor/tokens.css', 'css/base.css': 'src/css/vendor/base.css',
     'css/card-grid.css': 'src/css/vendor/card-grid.css', 'css/paper.css': 'src/css/vendor/paper.css',

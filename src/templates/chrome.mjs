@@ -76,7 +76,7 @@ export function renderChrome({ site, lang, // `page` selects only the existing r
   <a class="skip-link" href="#main">${esc(ui.skip)}</a>
   ${header}
 `;
-  const scripts = [asset('assets/js/theme.js'), asset('assets/js/to-top.js'), ...(feature ? [asset('assets/js/lightbox.js')] : []), asset('assets/js/language.js'), asset('assets/js/copy.js'), ...(feature ? [asset('assets/js/aegisflow.js')] : [])];
+  const scripts = [asset('assets/js/theme.js'), asset('assets/js/to-top.js'), ...(feature ? [asset('assets/js/lightbox.js'), asset('assets/js/copy.js'), asset('assets/js/aegisflow.js')] : [asset('assets/js/language.js')])];
   const close = `${footer}
   <button type="button" class="to-top" data-to-top aria-label="${esc(ui.top)}" title="${esc(ui.top)}">${north}</button>
   ${scripts.map((src) => `<script src="${src}" defer></script>`).join('\n  ')}

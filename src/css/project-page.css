@@ -60,6 +60,17 @@ html:not([data-theme]) .theme-img--dark { display: none; }
 .quickstart-head h2 { margin: 0; }
 .quickstart-head [data-copy-button] { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
 .quickstart-head [data-copy-button]:hover { background: var(--bg-subtle); }
+/* The feedback span sits directly under .quickstart-head, not inside it. */
+.feature-quickstart .copy-feedback:not([hidden]) {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.feature-quickstart .copy-feedback[data-copy-kind="copied"] { color: var(--text); font-weight: 500; }
+.feature-quickstart .copy-feedback[data-copy-kind="failed"] { color: var(--text-secondary); }
+.quickstart-head [data-copy-state="copied"] .icon { display: none; }
+.quickstart-head [data-copy-state="copied"]::after { content: "✓"; font-size: 1rem; }
 .quickstart-bar { width: 100%; overflow-x: auto; padding: 1rem 1.125rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); color: var(--text); }
 .quickstart-code { display: block; width: max-content; min-width: 100%; font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.85; font-weight: 400; text-align: left; tab-size: 2; white-space: pre; }
 .code-line { display: block; white-space: pre; }

@@ -1,6 +1,6 @@
 {
   "repo": "Ztqing4Agents/Skills",
-  "tag": "folio-design/v1.2.8",
+  "tag": "folio-design/v1.2.10",
   "basePath": "skills/folio-design/assets",
   "files": {
     "css/tokens.css": "src/css/vendor/tokens.css",

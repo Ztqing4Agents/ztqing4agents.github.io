@@ -10,7 +10,7 @@ export function parsePrepare(rootDir) {
 }
 function loadInputs(rootDir) {
   const readYaml = (name) => load(readFileSync(path.join(rootDir, 'data', `${name}.yml`), 'utf8'), { schema: JSON_SCHEMA });
-  const site = readYaml('site'), projects = readYaml('projects'), skills = readYaml('skills'), aegisflow = readYaml('aegisflow');
+  const site = readYaml('site'), projects = readYaml('projects'), aegisflow = readYaml('aegisflow');
   const folio = readJson(path.join(rootDir, 'folio.json'), null);
   let vendor = {};
   const locked = JSON.parse(readFileSync(path.join(rootDir, 'folio.json'), 'utf8')).files ?? {};
@@ -29,7 +29,7 @@ function loadInputs(rootDir) {
   let statsCache = { schema: 1, packages: {} };
   try { statsCache = readJson(cachePath, { schema: 1, packages: {} }); }
   catch (error) { statsCache = { schema: 0, error: error.message }; }
-  return { data: { site, projects, skills, aegisflow }, assets, vendor, statsCache, folio, pack: publicAssets };
+  return { data: { site, projects, aegisflow }, assets, vendor, statsCache, folio, pack: publicAssets };
 }
 export function prepare(root) {
   const state = parsePrepare(root);
