@@ -1,6 +1,6 @@
 import { esc, trustedText } from './html.mjs';
 import { northEast } from './marks.mjs';
-import { formatStat, formatVersionStat, versionSource } from '../../scripts/lib/stats.mjs';
+import { formatStat, formatVersionStat, skillhubSource, versionSource } from '../../scripts/lib/stats.mjs';
 
 export function renderTags(entry, lang) {
   return `<ul class="project-tags" aria-label="${esc(entry.name)}">${entry.tags[lang].map((tag) => `<li class="tag">${esc(tag)}</li>`).join('')}</ul>`;
@@ -21,8 +21,9 @@ export function renderCard(entry, { lang, ui, urls, stats }) {
   const externalTitle = mainUrl.startsWith('https://') ? ' target="_blank" rel="noopener noreferrer"' : '';
   const source = versionSource(entry);
   const key = source?.key;
-  const target = source?.type === 'npm_package' ? 'npm' : source?.type === 'github_release' ? 'releases' : 'source';
-  const stat = key ? (source.type === 'npm_package' ? formatStat(stats[key], lang) : formatVersionStat(stats[key], lang)) : null;
+  const hasDownloads = source?.type === 'npm_package' || Boolean(skillhubSource(entry));
+  const target = source?.type === 'npm_package' ? 'npm' : skillhubSource(entry) ? 'skillhub' : source?.type === 'github_release' ? 'releases' : 'source';
+  const stat = key ? (hasDownloads ? formatStat(stats[key], lang) : formatVersionStat(stats[key], lang)) : null;
   const statHref = entry.actions.find((action) => action.kind === target)?.href;
   const statAttr = key ? (source.type === 'npm_package' ? ` data-package-stats="${esc(key)}"` : ` data-version-stats="${esc(key)}"`) : '';
   const meta = `<div class="project-card__meta"${stat ? statAttr : ''}><span class="tag tag--kind">${esc(entry.kind)}</span>${stat ? `<a class="project-card__stat" href="${esc(statHref)}" target="_blank" rel="noopener noreferrer">${esc(stat)}</a>` : ''}</div>`;

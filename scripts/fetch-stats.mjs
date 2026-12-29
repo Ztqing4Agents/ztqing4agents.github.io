@@ -6,7 +6,7 @@ import { load, JSON_SCHEMA } from 'js-yaml';
 import path from 'node:path';
 import { fetchStats } from './lib/stats.mjs';
 
-export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 3000 } = {}) {
+export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 5000 } = {}) {
   const logs = [];
   const log = (message) => { logs.push(message); console.error(message); };
   try {

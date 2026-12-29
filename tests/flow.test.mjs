@@ -18,20 +18,20 @@ const empty = renderSite(input);
 const pkg = '@ztqing4agents/dsh-skill-panel';
 const at = '2026-12-25T00:01:02Z';
 
-function onlyStats(versionValue, downloadsValue) {
+function onlyStats(versionValue, downloadsValue, extraPackages = {}) {
   // Deep-clone Buffers explicitly: structuredClone moves them to Uint8Array.
   const copy = prepare(root);
   for (const object of [copy.assets, copy.vendor]) for (const [key, value] of Object.entries(object)) object[key] = { ...value, bytes: Buffer.from(value.bytes) };
   const fields = {};
   if (versionValue !== undefined) fields.version = { value: versionValue, fetchedAt: at };
   if (downloadsValue !== undefined) fields.downloads = { value: downloadsValue, fetchedAt: at };
-  copy.statsCache = { schema: 1, packages: { [pkg]: fields } };
+  copy.statsCache = { schema: 1, packages: { [pkg]: fields, ...extraPackages } };
   return { outputs: renderSite(copy), stats: copy.statsCache };
 }
 
 test('four localized routes, 404, resources, sitemap and llms all match inputs', () => {
-  const outputs = onlyStats('1.2.1', 348).outputs;
-  assert.equal(Object.keys(outputs).length, 31);
+  const outputs = onlyStats('1.2.1', 348, { '@ztqing4agents/dsh-notify': { version: { value: '0.1.0', fetchedAt: at }, downloads: { value: 12, fetchedAt: at } } }).outputs;
+  assert.equal(Object.keys(outputs).length, 32);
   assert.deepEqual(finalOutputs(outputs, input.assets, {vendor: input.vendor}).errors, []);
   for (const langPrefix of ['', 'zh/']) {
     const home = outputs[`${langPrefix}index.html`].toString('utf8');
@@ -48,9 +48,9 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
     assert.ok(!/<strong\b/.test(home), `${lang}: plain-text summaries`);
     assert.ok(!home.includes('?nav='));
     const cards = [...home.matchAll(/<article class="project-card" data-card-id="([^"]+)">([\s\S]*?)<\/article>/g)];
-    assert.equal(cards.length, 4);
+    assert.equal(cards.length, 5);
     const primaryButtons = [...home.matchAll(/<a class="btn (btn-primary|btn-secondary)"[^>]*>([^<]*)</g)];
-    assert.equal(primaryButtons.length, 12);
+    assert.equal(primaryButtons.length, 15);
     assert.equal(primaryButtons.filter(([, variant]) => variant === 'btn-primary').length, 1, `${lang}: only AegisFlow project button is primary`);
     for (const [, id, markup] of cards) {
       const data = input.data.projects.projects.find((item) => item.id === id);
@@ -80,10 +80,10 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
       assert.ok(meta[1].includes(`<span class="tag tag--kind">${data.kind}</span>`), `${id}: kind in meta`);
       assert.ok(!/<div class="project-card__head">/.test(markup), `${id}: no legacy head`);
     }
-    assert.equal((home.match(/class="project-card__meta"/g) || []).length, 4);
-    assert.equal((home.match(/<h2\b/g) || []).length, 4, `${lang}: four card headings`);
+    assert.equal((home.match(/class="project-card__meta"/g) || []).length, 5);
+    assert.equal((home.match(/<h2\b/g) || []).length, 5, `${lang}: five card headings`);
     assert.equal((home.match(/<h3\b/g) || []).length, 0, `${lang}: no skipped heading levels`);
-    assert.equal((home.match(/data-package-stats=/g) || []).length, 1);
+    assert.equal((home.match(/data-package-stats=/g) || []).length, 2);
     assert.ok(home.includes(`<h1 class="page-intro__title">${langPrefix ? '开源项目' : 'Projects'}</h1>`));
     assert.ok(!home.includes('Skills Repository ↗') && !home.includes('查看技能源仓 ↗'));
     assert.ok(!home.includes('?nav='));
@@ -183,9 +183,11 @@ test('four localized routes, 404, resources, sitemap and llms all match inputs',
   assert.ok(llms.includes('  - [Source repository](https://github.com/Ztqing/Aegisflow)\n'));
   assert.ok(llms.includes('- [dsh-skill-panel](https://github.com/Ztqing4Agents/dsh-skill-panel): '));
   assert.ok(llms.includes('  - [Source repository](https://github.com/Ztqing4Agents/dsh-skill-panel)\n  - [npm package](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel)\n'));
+  assert.ok(llms.includes('- [dsh-notify](https://github.com/Ztqing4Agents/dsh-notify): '));
+  assert.ok(llms.includes('  - [Source repository](https://github.com/Ztqing4Agents/dsh-notify)\n  - [npm package](https://www.npmjs.com/package/@ztqing4agents/dsh-notify)\n'));
   assert.ok(llms.includes('  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design)\n'));
   assert.ok(llms.includes('  - [Skill source](https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards)\n'));
-  assert.equal(llms.split('\n').filter((line) => line.startsWith('  - [')).length, 5, 'AegisFlow source and both npm entries and two skill sources remain');
+  assert.equal(llms.split('\n').filter((line) => line.startsWith('  - [')).length, 7, 'AegisFlow source, three npm-related entries and two skill sources');
   assert.ok(llms.includes('- [folio-design](https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design):'));
   assert.ok(llms.includes('- [dev-docs-standards](https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards):'));
   const copyJs = outputs['assets/js/copy.js'].toString('utf8');
@@ -296,7 +298,7 @@ test('missing or one-sided metrics omit meta; existing fields emit as a single l
   for (const [v, d] of [['1.2.1', 348], ['v1.2.1', 1500]]) {
 
     const result = onlyStats(v, d), html = result.outputs['index.html'].toString('utf8');
-    assert.equal((html.match(/class="project-card__meta"/g) || []).length, 4);
+    assert.equal((html.match(/class="project-card__meta"/g) || []).length, 5);
     assert.equal((html.match(/data-package-stats=/g) || []).length, 1);
     assert.ok(html.includes(formatStat({ version: v, downloads: d }, 'en')));
     assert.ok(result.outputs['zh/index.html'].toString().includes(formatStat({ version: v, downloads: d }, 'zh')));
@@ -367,7 +369,7 @@ test('404 provides both home routes and no canonical; vendor and managed media s
   for (const target of Object.values(vendor.files)) assert.ok(readFileSync(path.join(root, target)).length > 0);
   const fingerprint = (bytes) => createHash('sha256').update(bytes).digest('hex');
   for (const key of ['console-light.webp', 'console-dark.webp', 'architecture-light.svg', 'architecture-dark.svg', 'demo-30s.gif']) assert.equal(fingerprint(empty[`aegisflow/${key}`]), fingerprint(readFileSync(path.join(root, 'public/aegisflow', key))));
-  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) assert.equal(fingerprint(empty[`images/icons/${key}`]), fingerprint(readFileSync(path.join(root, 'public/images/icons', key))));
+  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'dsh-notify.svg', 'folio-design.svg', 'dev-docs-standards.svg']) assert.equal(fingerprint(empty[`images/icons/${key}`]), fingerprint(readFileSync(path.join(root, 'public/images/icons', key))));
   assert.ok(empty['aegisflow/index.html'].toString().includes('<meta property="og:image" content="https://ztqing4agents.github.io/images/og-preview.jpg?v='));
   for (const file of ['index.html', 'zh/index.html', 'aegisflow/index.html', 'zh/aegisflow/index.html', '404.html']) {
     const image = `https://ztqing4agents.github.io/images/og-preview.jpg?v=${version(encode(empty['images/og-preview.jpg']))}`;
@@ -386,7 +388,7 @@ test('404 provides both home routes and no canonical; vendor and managed media s
 test('build reads only local inputs and reproduces all bytes after a cache change', () => {
   const first = build(root);
   const a = Object.fromEntries(Object.entries(first.outputs).map(([k, v]) => [k, createHash('sha256').update(v).digest('hex')]));
-  assert.equal(Object.keys(a).length, 31);
+  assert.equal(Object.keys(a).length, 32);
   const second = build(root);
   assert.deepEqual(Object.fromEntries(Object.entries(second.outputs).map(([k, v]) => [k, createHash('sha256').update(v).digest('hex')])), a);
   const third = onlyStats('v1.2.1', 1000);
@@ -395,9 +397,10 @@ test('build reads only local inputs and reproduces all bytes after a cache chang
 
 test('version cards render localized versions from all three independent cache sources', () => {
   const cache = onlyStats('1.2.2', 3362).stats;
+  cache.packages['@ztqing4agents/dsh-notify'] = { version: { value: '0.1.0', fetchedAt: at }, downloads: { value: 42, fetchedAt: at } };
   cache.packages['Ztqing/Aegisflow'] = { version: { value: 'v2.4.0', fetchedAt: at }, downloads: { value: 777, fetchedAt: at } };
-  cache.packages['github:Ztqing4Agents/Skills#folio-design/v'] = { version: { value: 'v1.2.10', fetchedAt: at } };
-  cache.packages['github:Ztqing4Agents/Skills#dev-docs-standards/v'] = { version: { value: '1.4.0', fetchedAt: at } };
+  cache.packages['github:Ztqing4Agents/Skills#folio-design/v'] = { version: { value: 'v1.2.10', fetchedAt: at }, downloads: { value: 1500, fetchedAt: at } };
+  cache.packages['github:Ztqing4Agents/Skills#dev-docs-standards/v'] = { version: { value: '1.4.0', fetchedAt: at }, downloads: { value: 7, fetchedAt: at } };
   cache.packages['unlisted/repo'] = { version: { value: 'v1.0.0', fetchedAt: at } };
   const live = createRenderer({ ...input, statsCache: cache });
   for (const [file, lang] of [['index.html', 'en'], ['zh/index.html', 'zh']]) {
@@ -405,23 +408,25 @@ test('version cards render localized versions from all three independent cache s
     const expected = new Map([
       ['aegisflow', ['v2.4.0', 'https://github.com/Ztqing/Aegisflow/releases']],
       ['dsh-skill-panel', [formatStat({ version: '1.2.2', downloads: 3362 }, lang), 'https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel']],
-      ['folio-design', ['v1.2.10', 'https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design']],
-      ['dev-docs-standards', ['v1.4.0', 'https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards']],
+      ['dsh-notify', [formatStat({ version: '0.1.0', downloads: 42 }, lang), 'https://www.npmjs.com/package/@ztqing4agents/dsh-notify']],
+      ['folio-design', [formatStat({ version: 'v1.2.10', downloads: 1500 }, lang), 'https://skillhub.cn/skills/indiv-ztqing/folio-design']],
+      ['dev-docs-standards', [formatStat({ version: '1.4.0', downloads: 7 }, lang), 'https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards']],
     ]);
     const stat = (id) => html.match(new RegExp(`<article class="project-card" data-card-id="${id}">[\\s\\S]*?</article>`))[0].match(/<a class="project-card__stat" href="([^"]+)"[^>]*>([^<]+)<\/a>/);
-    assert.equal((html.match(/class="project-card__stat"/g) || []).length, 4, file);
+    assert.equal((html.match(/class="project-card__stat"/g) || []).length, 5, file);
     for (const [id, [text, href]] of expected) {
       const found = stat(id);
       assert.ok(found, `${file} ${id}`);
       assert.deepEqual(found.slice(1), [href, text]);
     }
     assert.ok(!html.includes('unlisted'));
+    const skillStats = html.match(/<div class="project-card__meta" data-version-stats="github:Ztqing4Agents\/Skills#folio-design\/v">/);
+    assert.ok(skillStats, `${file}: SkillHub-backed skill keeps the GitHub version stat attribute`);
   }
   const versionOnly = structuredClone(cache);
-  for (const name of ['Ztqing/Aegisflow', 'github:Ztqing4Agents/Skills#folio-design/v']) versionOnly.packages[name].downloads = { value: 1234, fetchedAt: at };
+  versionOnly.packages['Ztqing/Aegisflow'].downloads = { value: 1234, fetchedAt: at };
   const html = renderSite({ ...input, statsCache: versionOnly })['index.html'].toString();
   assert.ok(html.includes('>v2.4.0</a>'));
-  assert.ok(html.includes('>v1.2.10</a>'));
   assert.ok(!html.includes('1.2k downloads'));
   const missing = structuredClone(cache);
   delete missing.packages['Ztqing/Aegisflow'].version;
@@ -432,5 +437,12 @@ test('version cards render localized versions from all three independent cache s
   assert.ok(!aegisflowCard.includes('project-card__stat'));
   assert.ok(!out.includes('777 downloads'));
   assert.equal((out.match(/data-version-stats=/g) || []).length, 2);
+  const downloadsOnly = structuredClone(cache);
+  delete downloadsOnly.packages['github:Ztqing4Agents/Skills#folio-design/v'].version;
+  const only = renderSite({ ...input, statsCache: downloadsOnly })['index.html'].toString();
+  const folioCard = only.match(/<article class="project-card" data-card-id="folio-design">[\s\S]*?<\/article>/)[0];
+  const folioStat = folioCard.match(/<a class="project-card__stat" href="([^"]+)"[^>]*>([^<]+)<\/a>/);
+  assert.deepEqual(folioStat.slice(1), ['https://skillhub.cn/skills/indiv-ztqing/folio-design', formatStat({ downloads: 1500 }, 'en')]);
+  assert.equal(formatStat({ downloads: 1500 }, 'en'), '1.5k downloads');
   assert.deepEqual(live.outputs['index.html'], createRenderer({ ...input, statsCache: cache }).outputs['index.html']);
 });

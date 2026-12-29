@@ -1,6 +1,6 @@
 /** Pure input validation and file-free link checks. Inputs are never mutated. */
 import { createHash } from 'node:crypto';
-import { isObject, inspectCache, isCount, isoDate, compareSemver, versionSource } from './stats.mjs';
+import { isObject, inspectCache, isCount, isoDate, compareSemver, versionSource, skillhubSource } from './stats.mjs';
 import { isHttps, isLocal, pages, LANGS, ROUTES, routes } from './links.mjs';
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -47,8 +47,9 @@ export function validate(inputs) {
   const { site, projects, aegisflow: a } = isObject(data) ? data : {};
   if (isObject(data) && Object.hasOwn(data, 'skills')) fail('skills', 'cards must use the single projects manifest');
   if (fields(projects, ['projects'], 'projects')) {
-    if (!Array.isArray(projects.projects)) fail('projects.projects', 'expected 4 entries');
-    if (projects.projects?.length !== 4 || projects.projects.some((entry) => entry?.id !== ['aegisflow', 'dsh-skill-panel', 'folio-design', 'dev-docs-standards'][projects.projects.indexOf(entry)])) fail('projects.projects', 'expected aegisflow, dsh-skill-panel, folio-design, dev-docs-standards in order');
+    const order = ['aegisflow', 'dsh-skill-panel', 'dsh-notify', 'folio-design', 'dev-docs-standards'];
+    if (!Array.isArray(projects.projects)) fail('projects.projects', 'expected 5 entries');
+    if (projects.projects?.length !== order.length || projects.projects.some((entry) => entry?.id !== order[projects.projects.indexOf(entry)])) fail('projects.projects', `expected ${order.join(', ')} in order`);
   }
   if (fields(site, ['site_url', 'org_name', 'brand_letter', 'links', 'ui'], 'site')) {
     if (!isHttps(site.site_url) || !URL.canParse(site.site_url) || site.site_url.endsWith('/')) fail('site.site_url', 'HTTPS origin without trailing slash');
@@ -139,32 +140,38 @@ export function validate(inputs) {
     if (type === 'github_tag_prefix' && Object.keys(item[type] ?? {}).length !== 2) fail(`${at}.${type}`, 'exactly repo and prefix required');
   }
   const entries = fields(projects, ['projects'], 'projects') && Array.isArray(projects.projects) ? projects.projects : [];
-  const [runtime, plugin, folioDesign, devDocs] = entries;
-  if (entries.length === 4) {
+  const [runtime, skillPanel, notify, folioDesign, devDocs] = entries;
+  if (entries.length === 5) {
     card(runtime, ['project', 'code', 'releases'], { project: runtime.id, code: 'https://github.com/Ztqing/Aegisflow', releases: 'https://github.com/Ztqing/Aegisflow/releases' }, 'aegisflow', ['Runtime'], versions);
-    card(plugin, ['code', 'npm', 'releases'], { code: 'https://github.com/Ztqing4Agents/dsh-skill-panel', npm: 'https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel', releases: 'https://github.com/Ztqing4Agents/dsh-skill-panel/releases' }, 'dsh-skill-panel', ['Plugin'], versions);
-    if (isObject(plugin) && Object.hasOwn(plugin, 'install_copy')) fail('dsh-skill-panel.install_copy', 'install copy is obsolete');
-    for (const [id, item, type] of [['aegisflow', runtime, 'github_release'], ['dsh-skill-panel', plugin, 'npm_package'], ['folio-design', folioDesign, 'github_tag_prefix'], ['dev-docs-standards', devDocs, 'github_tag_prefix']]) {
+    for (const [id, item] of [['dsh-skill-panel', skillPanel], ['dsh-notify', notify]]) {
+      card(item, ['code', 'npm', 'releases'], { code: `https://github.com/Ztqing4Agents/${id}`, npm: `https://www.npmjs.com/package/@ztqing4agents/${id}`, releases: `https://github.com/Ztqing4Agents/${id}/releases` }, id, ['Plugin'], versions);
+      if (isObject(item) && Object.hasOwn(item, 'install_copy')) fail(`${id}.install_copy`, 'install copy is obsolete');
+      if (isObject(item) && item.npm_package !== `@ztqing4agents/${id}`) fail(`${id}.npm_package`, 'expected package name');
+    }
+    for (const [id, item, type] of [['aegisflow', runtime, 'github_release'], ['dsh-skill-panel', skillPanel, 'npm_package'], ['dsh-notify', notify, 'npm_package'], ['folio-design', folioDesign, 'github_tag_prefix'], ['dev-docs-standards', devDocs, 'github_tag_prefix']]) {
       if (!isObject(item)) continue;
       versionDeclaration(item, id);
       for (const kind of versions) if (kind !== type && Object.hasOwn(item, kind)) fail(`${id}.${kind}`, 'multiple version sources');
     }
     if (isObject(runtime) && runtime.github_release !== 'Ztqing/Aegisflow') fail('aegisflow.github_release', 'expected repository');
-    if (isObject(plugin) && plugin.npm_package !== '@ztqing4agents/dsh-skill-panel') fail('dsh-skill-panel.npm_package', 'expected package name');
     for (const [item, slug] of [[folioDesign, 'folio-design'], [devDocs, 'dev-docs-standards']]) {
-      card(item, ['skillhub', 'source', 'changelog'], { skillhub: `https://skillhub.cn/skills/indiv-ztqing/${slug}`, source: `https://github.com/Ztqing4Agents/Skills/tree/main/skills/${slug}`, changelog: `https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/${slug}.md` }, slug, ['Skill'], versions);
-      if (isObject(item) && (item.github_tag_prefix?.repo !== 'Ztqing4Agents/Skills' || item.github_tag_prefix?.prefix !== `${slug}/v`)) fail(`${slug}.github_tag_prefix`, 'expected matching tag prefix');
+      card(item, ['skillhub', 'source', 'changelog'], { skillhub: `https://skillhub.cn/skills/indiv-ztqing/${slug}`, source: `https://github.com/Ztqing4Agents/Skills/tree/main/skills/${slug}`, changelog: `https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/${slug}.md` }, slug, ['Skill'], [...versions, 'skillhub']);
+      if (!isObject(item)) continue;
+      if (item.github_tag_prefix?.repo !== 'Ztqing4Agents/Skills' || item.github_tag_prefix?.prefix !== `${slug}/v`) fail(`${slug}.github_tag_prefix`, 'expected matching tag prefix');
+      if (item.skillhub !== `indiv-ztqing/${slug}`) fail(`${slug}.skillhub`, `expected indiv-ztqing/${slug}`);
     }
     for (const [id, item, links] of [
       ['aegisflow', runtime, ['project', 'code', 'releases']],
-      ['dsh-skill-panel', plugin, ['code', 'npm', 'releases']],
+      ['dsh-skill-panel', skillPanel, ['code', 'npm', 'releases']],
+      ['dsh-notify', notify, ['code', 'npm', 'releases']],
       ['folio-design', folioDesign, ['skillhub', 'source', 'changelog']],
       ['dev-docs-standards', devDocs, ['skillhub', 'source', 'changelog']],
     ]) {
       if (isObject(item) && item.summary && LANGS.some((lang) => typeof item.summary[lang] === 'string' && /<\/?strong\b/i.test(item.summary[lang]))) fail(`${id}.summary`, 'plain text summary required');
       if (!isObject(item)) continue;
       const source = versionSource(item);
-      const action = source && links.includes(source.type === 'npm_package' ? 'npm' : source.type === 'github_release' ? 'releases' : 'source');
+      const target = source?.type === 'npm_package' ? 'npm' : skillhubSource(item) ? 'skillhub' : source?.type === 'github_release' ? 'releases' : 'source';
+      const action = source && links.includes(target) && Array.isArray(item.actions) && item.actions.some((candidate) => candidate?.kind === target);
       if (!action) fail(`${id}.version_source`, 'source requires its matching card action');
     }
   }

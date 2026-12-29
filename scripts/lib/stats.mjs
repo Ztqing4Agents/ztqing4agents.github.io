@@ -10,6 +10,7 @@ export const isoDate = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\d
 export const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
+const SKILLHUB = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Compare two strict numeric semver strings; tolerance is for caller validation only. */
 export function compareSemver(a, b) {
@@ -48,6 +49,14 @@ export function versionSource(item) {
   if (type === 'github_release') return typeof value === 'string' && REPO.test(value) ? { type, key: value, repo: value } : null;
   if (!isObject(value) || !REPO.test(value.repo) || typeof value.prefix !== 'string' || !PREFIX.test(value.prefix)) return null;
   return { type, key: `github:${value.repo}#${value.prefix}`, ...value };
+}
+
+/** Optional SkillHub identity for download stats; invalid or absent declarations yield null. */
+export function skillhubSource(item) {
+  const value = isObject(item) ? item.skillhub : undefined;
+  if (typeof value !== 'string' || !SKILLHUB.test(value)) return null;
+  const [namespace, slug] = value.split('/');
+  return { namespace, slug, key: `${namespace}/${slug}` };
 }
 
 export function splitDateRange(start, end, maxDays = 365) {
@@ -179,7 +188,7 @@ function validNpmName(name) {
  * Returns per-field outcomes rather than throwing on remote/cache errors.
  */
 export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
-  const packages = [], releases = new Map(), tagsByRepo = new Map();
+  const packages = [], releases = new Map(), tagsByRepo = new Map(), skillhubs = new Map();
   const add = (key, value) => { if (!key.includes(value)) key.push(value); };
   for (const item of manifests) {
     if (!isObject(item)) continue;
@@ -189,6 +198,8 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
       if (keys.length) log(`[stats] ${item.id}: invalid or ambiguous version declaration; skipped`);
       continue;
     }
+    const skillhub = skillhubSource(item);
+    if (skillhub) skillhubs.set(source.key, { namespace: skillhub.namespace, slug: skillhub.slug });
     if (source.type === 'npm_package' && typeof source.key === 'string') add(packages, source.key);
     if (source.type === 'github_release' && !releases.has(source.key)) releases.set(source.key, source.repo);
     if (source.type === 'github_tag_prefix') {
@@ -319,6 +330,35 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
       }
       success[key] = { version };
       outcomes[key].version = { ok: true };
+    }
+  }
+  const skillhubHeaders = { Accept: 'application/json', 'User-Agent': 'ztqing4agents-site/1.0.0' };
+  const getSkillhubDownloads = async ({ namespace, slug }) => {
+    const { status, value } = await getJson(`https://api.skillhub.cn/api/v1/skills/${encodeURIComponent(slug)}?namespace=${encodeURIComponent(namespace)}`, skillhubHeaders);
+    if (status === 404) {
+      const list = await getJson(`https://api.skillhub.cn/api/skills?page=1&pageSize=20&keyword=${encodeURIComponent(slug)}`, skillhubHeaders);
+      if (list.status !== 200 || !isObject(list.value) || !Array.isArray(list.value.data?.skills)) throw new Error('Invalid SkillHub search response');
+      const row = list.value.data.skills.find((candidate) => isObject(candidate) && candidate.slug === slug && (candidate.namespace?.handle == null || candidate.namespace.handle === namespace));
+      if (!row) throw new Error('SkillHub skill not found');
+      const downloads = row.downloads ?? row.stats?.downloads;
+      if (!isCount(downloads)) throw new Error('Invalid SkillHub downloads');
+      return downloads;
+    }
+    if (status !== 200 || !isObject(value)) throw new Error('Invalid SkillHub response');
+    if (value.skill?.slug !== slug || (value.namespace?.handle != null && value.namespace.handle !== namespace)) throw new Error('SkillHub identity mismatch');
+    const downloads = value.stats?.downloads ?? value.skill?.stats?.downloads ?? value.skill?.downloads;
+    if (!isCount(downloads)) throw new Error('Invalid SkillHub downloads');
+    return downloads;
+  };
+  for (const [key, target] of skillhubs) {
+    if (!outcomes[key]) outcomes[key] = {};
+    try {
+      const downloads = await getSkillhubDownloads(target);
+      success[key] = { ...success[key], downloads };
+      outcomes[key].downloads = { ok: true };
+    } catch (error) {
+      outcomes[key].downloads = { ok: false, error: error.message };
+      log(`[stats] ${key}.downloads: ${error.message}; keeping any valid cached value`);
     }
   }
   const next = mergeStats(previous, success, current);

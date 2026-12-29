@@ -1,14 +1,14 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { splitDateRange as sliceCalendar, formatDownloads, formatStat, mergeStats, fetchStats as poll, writeCacheAtomic, inspectCache, publishedStats, latestPrefixedTag, compareSemver } from '../scripts/lib/stats.mjs';
+import { splitDateRange as sliceCalendar, formatDownloads, formatStat, mergeStats, fetchStats as poll, writeCacheAtomic, inspectCache, publishedStats, latestPrefixedTag, compareSemver, skillhubSource } from '../scripts/lib/stats.mjs';
 let maxDays = 365;
 const splitDateRange = (start, end) => sliceCalendar(start, end, maxDays);
 const fetchStats = (args) => poll({ log: () => {}, githubToken: undefined, ...args });
-import { validate, versionDocument, version } from '../scripts/lib/contract.mjs';
+import { validate, versionDocument, version, sha } from '../scripts/lib/contract.mjs';
 import { commit } from '../scripts/lib/dist.mjs';
 import { prepare, parsePrepare } from '../scripts/lib/prepare.mjs';
 import { syncFolio, LOCK } from '../scripts/lib/sync.mjs';
@@ -198,10 +198,22 @@ test('contract rejects legacy baseline, notes, mechanisms and UI wording', () =>
 
 test('card icon contract requires a local matching SVG and rejects external or invalid paths', () => {
   assert.deepEqual(validate(base).errors, []);
-  for (const key of ['aegisflow.svg', 'dsh-skill-panel.svg', 'folio-design.svg', 'dev-docs-standards.svg']) {
+  const iconList = ['aegisflow.svg', 'dsh-skill-panel.svg', 'dsh-notify.svg', 'folio-design.svg', 'dev-docs-standards.svg'];
+  for (const key of iconList) {
     assert.ok(base.assets[`images/icons/${key}`]?.bytes?.length, key);
   }
-  for (const id of ['aegisflow', 'dsh-skill-panel', 'folio-design', 'dev-docs-standards']) {
+  // dsh-notify 已发布正式图标（仓库 Ztqing4Agents/dsh-notify 的 assets/icon.svg，随 12796b0 进入仓库）：
+  // 先以 SHA-256 逐字节锁定发布件，再核对品牌属性，并确认不再是旧的空白占位。
+  const notifyIcon = base.assets['images/icons/dsh-notify.svg'].bytes;
+  const notifySvg = notifyIcon.toString('utf8');
+  assert.equal(sha(notifyIcon), 'e09fe1930ceba78b538b1f1f01bccd1ef73760000906faa9c29f564b743174e6');
+  assert.equal(notifyIcon.length, 1384);
+  assert.ok(notifySvg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.45 2.45 21.1 21.1" width="24" height="24" fill="none">\n'));
+  assert.ok(notifySvg.includes('fill="#0F172A"'), 'dsh-notify icon keeps the ink-blue brand base');
+  assert.ok(notifySvg.includes('fill="#F59E0B"'), 'dsh-notify icon keeps the amber notification dot');
+  assert.ok(!/<script\b|<foreignObject\b|\son\w+\s*=|(?:href|url\()\s*["']?(?:https?:|file:|data:)/i.test(notifySvg), 'dsh-notify icon ships without scripts, handlers or links');
+  assert.notEqual(notifySvg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none"></svg>\n');
+  for (const id of ['aegisflow', 'dsh-skill-panel', 'dsh-notify', 'folio-design', 'dev-docs-standards']) {
     const entries = (clone) => clone.data.projects.projects;
     const badIcon = structuredClone(base);
     entries(badIcon).find((entry) => entry.id === id).icon = 'https://raw.githubusercontent.com/example/icon.svg';
@@ -253,6 +265,7 @@ test('contracts lock the single manifest, plain summaries, localized UI and reus
   const expected = [
     ['aegisflow', 'github_release', 'Ztqing/Aegisflow'],
     ['dsh-skill-panel', 'npm_package', '@ztqing4agents/dsh-skill-panel'],
+    ['dsh-notify', 'npm_package', '@ztqing4agents/dsh-notify'],
     ['folio-design', 'github_tag_prefix', { repo: 'Ztqing4Agents/Skills', prefix: 'folio-design/v' }],
     ['dev-docs-standards', 'github_tag_prefix', { repo: 'Ztqing4Agents/Skills', prefix: 'dev-docs-standards/v' }],
   ];
@@ -271,12 +284,30 @@ test('contracts lock the single manifest, plain summaries, localized UI and reus
   wrongSource.data.projects.projects[0].npm_package = name;
   assert.ok(validate(wrongSource).errors.some((e) => e.includes('multiple version sources')));
   const fixedTag = structuredClone(base);
-  fixedTag.data.projects.projects[2].github_tag_prefix.prefix = 'folio-design/v1.2.10';
+  fixedTag.data.projects.projects[3].github_tag_prefix.prefix = 'folio-design/v1.2.10';
   assert.ok(validate(fixedTag).errors.some((e) => e.includes('folio-design.github_tag_prefix')));
   assert.ok(!validate(fixedTag).errors.includes('folio: unexpected pinned release'));
   const literalVersion = structuredClone(base);
-  literalVersion.data.projects.projects[2].github_tag_prefix.prefix = '1.2.10';
+  literalVersion.data.projects.projects[3].github_tag_prefix.prefix = '1.2.10';
   assert.ok(validate(literalVersion).errors.some((e) => e.includes('folio-design.github_tag_prefix')));
+  const skillhubMismatch = structuredClone(base);
+  skillhubMismatch.data.projects.projects[3].skillhub = 'indiv-ztqing/other';
+  assert.ok(validate(skillhubMismatch).errors.some((e) => e.startsWith('folio-design.skillhub')));
+  const missingSkillhub = structuredClone(base);
+  delete missingSkillhub.data.projects.projects[4].skillhub;
+  assert.ok(validate(missingSkillhub).errors.some((e) => e.startsWith('dev-docs-standards.skillhub')));
+  const skillhubActionMissing = structuredClone(base);
+  skillhubActionMissing.data.projects.projects[3].actions = skillhubActionMissing.data.projects.projects[3].actions.filter((action) => action.kind !== 'skillhub');
+  assert.ok(validate(skillhubActionMissing).errors.some((e) => e.includes('folio-design.version_source')));
+  const skillhubActionWrong = structuredClone(base);
+  skillhubActionWrong.data.projects.projects[4].actions[0].href = 'https://skillhub.cn/skills/indiv-ztqing/folio-design';
+  assert.ok(validate(skillhubActionWrong).errors.some((e) => e.includes('dev-docs-standards.actions[0].href')));
+  const notifyInstall = structuredClone(base);
+  notifyInstall.data.projects.projects[2].install_copy = '@ztqing4agents/dsh-notify';
+  assert.ok(validate(notifyInstall).errors.some((e) => e.startsWith('dsh-notify.install_copy')));
+  const notifyPackage = structuredClone(base);
+  notifyPackage.data.projects.projects[2].npm_package = '@ztqing4agents/dsh-skill-panel';
+  assert.ok(validate(notifyPackage).errors.some((e) => e.startsWith('dsh-notify.npm_package')));
   const extraRepo = structuredClone(base);
   extraRepo.data.projects.projects[0].github_tag_prefix = { repo: 'x/y', prefix: 'a/v' };
   assert.ok(validate(extraRepo).errors.some((e) => e.includes('aegisflow.github_tag_prefix')));
@@ -355,6 +386,7 @@ test('prefixed GitHub tags use per_page=100, one repo scan, isolated cache keys 
   const dir = mkdtempSync(path.join(tmpdir(), 'tags-stats-'));
   const file = path.join(dir, 'stats.json');
   let calls = 0;
+  const skillhubCalls = [];
   const result = await fetchStats({ manifests: records, cachePath: file, now, githubToken: 'synthetic-token', request: async (url, { headers }) => {
     if (url.includes('github.com/')) {
       calls++; assert.equal(headers.Authorization, 'Bearer synthetic-token');
@@ -365,21 +397,328 @@ test('prefixed GitHub tags use per_page=100, one repo scan, isolated cache keys 
     }
     if (url === 'https://api.github.com/repos/Ztqing/Aegisflow/tags?per_page=1') return response([]);
     if (url === 'https://api.github.com/repos/example/tag-scan/tags?per_page=100') return response([{ name: 'pkg/v3.0.0' }]);
-    if (url === 'https://registry.npmjs.org/%40ztqing4agents%2Fdsh-skill-panel/latest') return response({ name: name, version: '1.2.2' });
-    if (url.startsWith('https://api.npmjs.org/downloads/point/')) return response({ package: name, start: '2026-01-01', end: '2026-12-25', downloads: 3362 });
+    if (url === 'https://registry.npmjs.org/%40ztqing4agents%2Fdsh-skill-panel/latest') return response({ name, version: '1.2.2' });
+    if (url === 'https://registry.npmjs.org/%40ztqing4agents%2Fdsh-notify/latest') return response({ name: '@ztqing4agents/dsh-notify', version: '0.1.0' });
+    if (url.startsWith('https://api.npmjs.org/downloads/point/')) {
+      const pkg = decodeURIComponent(url.split('/').pop());
+      return response({ package: pkg, start: '2026-01-01', end: '2026-12-25', downloads: pkg === name ? 3362 : 12 });
+    }
+    if (url.startsWith('https://api.skillhub.cn/api/v1/skills/')) {
+      skillhubCalls.push(url);
+      assert.equal(headers.Accept, 'application/json');
+      assert.equal(headers['User-Agent'], 'ztqing4agents-site/1.0.0');
+      const slug = new URL(url).pathname.split('/').pop();
+      return response({ skill: { slug, stats: { downloads: slug === 'folio-design' ? 1500 : 0 } }, namespace: { handle: 'indiv-ztqing' } });
+    }
     throw Error(`unexpected ${url}`);
   } });
   assert.equal(calls, 3, 'one release request, its fallback, and one skill tag scan');
+  assert.deepEqual(skillhubCalls.sort(), [
+    'https://api.skillhub.cn/api/v1/skills/dev-docs-standards?namespace=indiv-ztqing',
+    'https://api.skillhub.cn/api/v1/skills/folio-design?namespace=indiv-ztqing',
+  ]);
   assert.ok(result.written, JSON.stringify(result.outcomes));
   const found = JSON.parse(readFileSync(file, 'utf8')).packages;
   assert.equal(found['github:Ztqing4Agents/Skills#folio-design/v'].version.value, 'v1.10.0');
+  assert.equal(found['github:Ztqing4Agents/Skills#folio-design/v'].downloads.value, 1500);
   assert.equal(found['github:Ztqing4Agents/Skills#dev-docs-standards/v'].version.value, 'v1.9.2');
+  assert.equal(found['github:Ztqing4Agents/Skills#dev-docs-standards/v'].downloads.value, 0);
+  assert.equal(found['@ztqing4agents/dsh-notify'].version.value, '0.1.0');
+  assert.equal(found['@ztqing4agents/dsh-notify'].downloads.value, 12);
   assert.equal(found['Ztqing/Aegisflow'], undefined);
   const html = renderSite({ ...base, statsCache: JSON.parse(readFileSync(file, 'utf8')) })['index.html'].toString();
-  assert.equal((html.match(/class="project-card__stat"/g) || []).length, 3, 'valid npm downloads and both GitHub skill versions');
+  assert.equal((html.match(/class="project-card__stat"/g) || []).length, 4, 'valid npm downloads and both GitHub skill versions with SkillHub downloads');
+  assert.equal((html.match(/data-package-stats=/g) || []).length, 2);
   assert.ok(!html.includes('Ztqing/Aegisflow/releases" target="_blank" rel="noopener noreferrer">v'));
-  assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#folio-design/v"`) && html.includes('>v1.10.0</a>'));
-  assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#dev-docs-standards/v"`) && html.includes('>v1.9.2</a>'));
+  const folioStat = html.match(/<article class="project-card" data-card-id="folio-design">[\s\S]*?<\/article>/)[0].match(/<a class="project-card__stat" href="([^"]+)"[^>]*>([^<]+)<\/a>/);
+  assert.deepEqual(folioStat.slice(1), ['https://skillhub.cn/skills/indiv-ztqing/folio-design', formatStat({ version: 'v1.10.0', downloads: 1500 }, 'en')]);
+  assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#folio-design/v"`));
+  assert.ok(html.includes(`data-version-stats="github:Ztqing4Agents/Skills#dev-docs-standards/v"`) && html.includes(`>${formatStat({ version: 'v1.9.2', downloads: 0 }, 'en')}</a>`));
+});
+
+const skillKey = 'github:Ztqing4Agents/Skills#folio-design/v';
+const skillTags = 'https://api.github.com/repos/Ztqing4Agents/Skills/tags?per_page=100';
+const skillManifest = { id: 'folio-design', github_tag_prefix: { repo: 'Ztqing4Agents/Skills', prefix: 'folio-design/v' }, skillhub: 'indiv-ztqing/folio-design' };
+const skillhubMain = 'https://api.skillhub.cn/api/v1/skills/folio-design?namespace=indiv-ztqing';
+const skillhubList = 'https://api.skillhub.cn/api/skills?page=1&pageSize=20&keyword=folio-design';
+
+test('skillhubSource validates namespace/slug declarations and ignores absent or invalid values', () => {
+  assert.deepEqual(skillhubSource({ skillhub: 'indiv-ztqing/folio-design' }), { namespace: 'indiv-ztqing', slug: 'folio-design', key: 'indiv-ztqing/folio-design' });
+  assert.deepEqual(skillhubSource({ skillhub: 'A1/b_2-c.d' }), { namespace: 'A1', slug: 'b_2-c.d', key: 'A1/b_2-c.d' });
+  for (const bad of [undefined, null, '', 'folio-design', '/slug', 'ns/', 'ns//slug', 'ns/slug/x', '-ns/slug', 'ns/-slug', '.ns/slug', 'ns/.slug', 'ns/slug name', 42, ['ns/slug'], { namespace: 'ns', slug: 'slug' }]) {
+    assert.equal(skillhubSource({ skillhub: bad }), null, JSON.stringify(bad));
+  }
+  assert.equal(skillhubSource(null), null);
+  assert.equal(skillhubSource({}), null);
+});
+
+test('SkillHub fetching requires both a valid version source and a valid skillhub identity', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-source-'));
+  const file = path.join(dir, 'stats.json');
+  const urls = [];
+  const result = await fetchStats({ manifests: [
+    { skillhub: 'indiv-ztqing/folio-design' },
+    { id: 'bad', github_tag_prefix: { repo: 'example/repo', prefix: 'pkg/v' }, skillhub: 'not a skill' },
+  ], cachePath: file, now, request: async (url) => {
+    urls.push(url);
+    if (url === 'https://api.github.com/repos/example/repo/tags?per_page=100') return response([{ name: 'pkg/v1.0.0' }]);
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, ['https://api.github.com/repos/example/repo/tags?per_page=100']);
+  assert.deepEqual(result.updated, { 'github:example/repo#pkg/v': { version: 'v1.0.0' } });
+  assert.equal(result.outcomes['github:example/repo#pkg/v'].downloads, undefined);
+});
+
+test('SkillHub main endpoint verifies identity and merges downloads without overwriting the version', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-main-'));
+  const file = path.join(dir, 'stats.json');
+  writeFileSync(file, JSON.stringify({ schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: { value: 11, fetchedAt: '2026-12-24T00:00:00.000Z' }, extra: { keep: true } } } }));
+  const urls = [];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url, { headers }) => {
+    urls.push(url);
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) {
+      assert.deepEqual(headers, { Accept: 'application/json', 'User-Agent': 'ztqing4agents-site/1.0.0' });
+      return response({ skill: { slug: 'folio-design', stats: { downloads: 1500 } }, namespace: { handle: 'indiv-ztqing' } });
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, [skillTags, skillhubMain]);
+  assert.ok(result.written, JSON.stringify(result.outcomes));
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: 1500 });
+  assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: true } });
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.deepEqual(saved.version, { value: 'v1.2.10', fetchedAt: now.toISOString() });
+  assert.deepEqual(saved.downloads, { value: 1500, fetchedAt: now.toISOString() });
+  assert.deepEqual(saved.extra, { keep: true });
+});
+
+test('SkillHub downloads accept every documented field priority, including a real zero', async () => {
+  for (const [body, expected] of [
+    [{ stats: { downloads: 23 }, skill: { slug: 'folio-design', downloads: 99 }, namespace: { handle: 'indiv-ztqing' } }, 23],
+    [{ skill: { slug: 'folio-design', stats: { downloads: 24 }, downloads: 99 } }, 24],
+    [{ skill: { slug: 'folio-design', downloads: 25 } }, 25],
+    [{ stats: { downloads: 0 }, skill: { slug: 'folio-design', stats: { downloads: 99 } }, namespace: { handle: 'indiv-ztqing' } }, 0],
+  ]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fields-'));
+    const file = path.join(dir, 'stats.json');
+    const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+      if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+      if (url === skillhubMain) return response(body);
+      throw new Error(`unexpected ${url}`);
+    } });
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: expected });
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).packages[skillKey].downloads.value, expected);
+  }
+  assert.equal(formatStat({ version: 'v1.2.10', downloads: 0 }, 'en'), 'v1.2.10 · 0 downloads');
+  assert.equal(formatStat({ version: 'v1.2.10', downloads: 0 }, 'zh'), 'v1.2.10 · 0 次下载');
+  assert.equal(formatStat({ downloads: 0 }, 'en'), '0 downloads');
+  assert.equal(formatStat({ downloads: 0 }, 'zh'), '0 次下载');
+});
+
+test('SkillHub falls back to the keyword list only on 404 and matches slug plus namespace exactly', async () => {
+  for (const [rows, expected] of [
+    [[{ slug: 'folio-design', namespace: { handle: 'someone-else' }, downloads: 99 }, { slug: 'folio-design-extra', namespace: { handle: 'indiv-ztqing' }, downloads: 98 }, { slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, stats: { downloads: 42 } }], 42],
+    [[{ slug: 'folio-design', downloads: 7 }], 7],
+  ]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fallback-'));
+    const file = path.join(dir, 'stats.json');
+    const urls = [];
+    let mainParsed = 0;
+    const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url, { headers }) => {
+      urls.push(url);
+      if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+      if (url === skillhubMain) return { ok: false, status: 404, json: async () => { mainParsed++; return {}; } };
+      if (url === skillhubList) {
+        assert.deepEqual(headers, { Accept: 'application/json', 'User-Agent': 'ztqing4agents-site/1.0.0' });
+        return response({ data: { skills: rows } });
+      }
+      throw new Error(`unexpected ${url}`);
+    } });
+    assert.deepEqual(urls, [skillTags, skillhubMain, skillhubList]);
+    assert.equal(mainParsed, 0, 'a 404 body is never parsed');
+    assert.ok(result.written, JSON.stringify(result.outcomes));
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: expected });
+    assert.deepEqual(result.outcomes[skillKey].downloads, { ok: true });
+  }
+});
+
+test('SkillHub failures isolate downloads, keep versions and cached counts, and never write fake zeros', async () => {
+  const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
+  const priorCache = { schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } };
+  for (const status of [500, 429, 302, 201, 0, undefined, true, '500', NaN, Infinity]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-http-'));
+    const file = path.join(dir, 'stats.json');
+    writeFileSync(file, JSON.stringify(priorCache));
+    let parsed = 0;
+    const urls = [];
+    const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+      urls.push(url);
+      if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+      if (url === skillhubMain) return { ok: true, status, json: async () => { parsed++; return { skill: { slug: 'folio-design', stats: { downloads: 5 } } }; } };
+      throw new Error(`unexpected ${url}`);
+    } });
+    assert.deepEqual(urls, [skillTags, skillhubMain], `${String(status)}: no fallback except 404`);
+    assert.equal(parsed, 0, `${String(status)}: failed body is never parsed`);
+    assert.equal(result.outcomes[skillKey].version.ok, true);
+    assert.equal(result.outcomes[skillKey].downloads.ok, false);
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+    const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+    assert.equal(saved.version.value, 'v1.2.10');
+    assert.deepEqual(saved.downloads, oldDownloads);
+  }
+  for (const [label, body] of [
+    ['slug mismatch', { skill: { slug: 'other', stats: { downloads: 5 } }, namespace: { handle: 'indiv-ztqing' } }],
+    ['namespace mismatch', { skill: { slug: 'folio-design', stats: { downloads: 5 } }, namespace: { handle: 'other' } }],
+    ['missing downloads', { skill: { slug: 'folio-design' }, namespace: { handle: 'indiv-ztqing' } }],
+    ['negative', { skill: { slug: 'folio-design', stats: { downloads: -1 } } }],
+    ['fraction', { skill: { slug: 'folio-design', stats: { downloads: 1.5 } } }],
+    ['unsafe integer', { skill: { slug: 'folio-design', stats: { downloads: Number.MAX_SAFE_INTEGER + 1 } } }],
+    ['null body', null],
+    ['array body', []],
+  ]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-invalid-'));
+    const file = path.join(dir, 'stats.json');
+    writeFileSync(file, JSON.stringify(priorCache));
+    const logs = [];
+    const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, log: (message) => logs.push(message), request: async (url) => {
+      if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+      if (url === skillhubMain) return response(body);
+      throw new Error(`unexpected ${url}`);
+    } });
+    assert.equal(result.outcomes[skillKey].version.ok, true, label);
+    assert.equal(result.outcomes[skillKey].downloads.ok, false, label);
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' }, label);
+    const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+    assert.equal(saved.version.value, 'v1.2.10', label);
+    assert.deepEqual(saved.downloads, oldDownloads, label);
+    assert.notEqual(saved.downloads.value, 0, label);
+    const error = result.outcomes[skillKey].downloads.error;
+    assert.equal(typeof error, 'string', label);
+    assert.ok(logs.includes(`[stats] ${skillKey}.downloads: ${error}; keeping any valid cached value`), label);
+  }
+  for (const [label, listResponse] of [
+    ['list non-200', response({ data: { skills: [{ slug: 'folio-design', downloads: 5 }] } }, false, 500)],
+    ['missing data.skills', response({ data: {} })],
+    ['skills not array', response({ data: { skills: 'nope' } })],
+    ['no exact row', response({ data: { skills: [{ slug: 'folio-design', namespace: { handle: 'other' }, downloads: 5 }] } })],
+    ['bad fallback count', response({ data: { skills: [{ slug: 'folio-design', downloads: -1 }] } })],
+  ]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fallback-fail-'));
+    const file = path.join(dir, 'stats.json');
+    writeFileSync(file, JSON.stringify(priorCache));
+    const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+      if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+      if (url === skillhubMain) return response({}, false, 404);
+      if (url === skillhubList) return listResponse;
+      throw new Error(`unexpected ${url}`);
+    } });
+    assert.equal(result.outcomes[skillKey].version.ok, true, label);
+    assert.equal(result.outcomes[skillKey].downloads.ok, false, label);
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' }, label);
+    const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+    assert.deepEqual(saved.downloads, oldDownloads, label);
+  }
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fresh-'));
+  const file = path.join(dir, 'stats.json');
+  const fresh = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return response({ skill: { slug: 'folio-design', stats: { downloads: -1 } } });
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(fresh.outcomes[skillKey].downloads.ok, false);
+  assert.deepEqual(fresh.updated[skillKey], { version: 'v1.2.10' });
+  const savedFresh = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.equal(savedFresh.version.value, 'v1.2.10');
+  assert.equal(savedFresh.downloads, undefined, 'no fake zero is written for a failed download count');
+});
+
+test('SkillHub timeouts fail only downloads while the shared tag version still commits', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-timeout-'));
+  const file = path.join(dir, 'stats.json');
+  const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
+  writeFileSync(file, JSON.stringify({ schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } }));
+  let aborted = false;
+  const start = Date.now();
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, timeoutMs: 80, request: async (url, { signal }) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return new Promise((_, reject) => signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }, { once: true }));
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(aborted, true);
+  assert.ok(Date.now() - start < 1500);
+  assert.equal(result.outcomes[skillKey].version.ok, true);
+  assert.equal(result.outcomes[skillKey].downloads.ok, false);
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).packages[skillKey].downloads, oldDownloads);
+});
+
+test('SkillHub downloads are attempted independently when the shared GitHub version fails', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-version-fail-'));
+  const file = path.join(dir, 'stats.json');
+  const oldVersion = { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' };
+  writeFileSync(file, JSON.stringify({ schema: 1, packages: { [skillKey]: { version: oldVersion } } }));
+  const urls = [];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+    urls.push(url);
+    if (url === skillTags) return response({ message: 'rate limited' }, false, 403);
+    if (url === skillhubMain) return response({ skill: { slug: 'folio-design', stats: { downloads: 321 } }, namespace: { handle: 'indiv-ztqing' } });
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, [skillTags, skillhubMain], 'downloads still run after the tag scan fails');
+  assert.equal(result.outcomes[skillKey].version.ok, false);
+  assert.deepEqual(result.outcomes[skillKey].downloads, { ok: true });
+  assert.deepEqual(result.updated[skillKey], { downloads: 321 });
+  assert.ok(result.written);
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.deepEqual(saved.version, oldVersion, 'the failed version keeps its cached value');
+  assert.deepEqual(saved.downloads, { value: 321, fetchedAt: now.toISOString() });
+  const freshDir = mkdtempSync(path.join(tmpdir(), 'skillhub-version-fail-fresh-'));
+  const freshFile = path.join(freshDir, 'stats.json');
+  const fresh = await fetchStats({ manifests: [skillManifest], cachePath: freshFile, now, request: async (url) => {
+    if (url === skillTags) return response({}, false, 500);
+    if (url === skillhubMain) return response({ skill: { slug: 'folio-design', stats: { downloads: 0 } }, namespace: { handle: 'indiv-ztqing' } });
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(fresh.outcomes[skillKey].version.ok, false);
+  assert.deepEqual(fresh.outcomes[skillKey].downloads, { ok: true });
+  const savedFresh = JSON.parse(readFileSync(freshFile, 'utf8')).packages[skillKey];
+  assert.equal(savedFresh.version, undefined, 'no fake version is written when the tag scan fails');
+  assert.equal(savedFresh.downloads.value, 0, 'a real zero downloads count still commits');
+});
+
+test('stats CLI defaults to a 5s deadline while fetchStats keeps its 3s default', async () => {
+  const url = 'https://api.github.com/repos/example/slow/releases/latest';
+  const hanging = (events) => async (requested, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => { events.push(requested); reject(new Error('aborted')); }, { once: true }));
+  const root = mkdtempSync(path.join(tmpdir(), 'timeout-cli-root-'));
+  mkdirSync(path.join(root, 'data'), { recursive: true });
+  writeFileSync(path.join(root, 'data/projects.yml'), 'projects:\n  - github_release: "example/slow"\n');
+  const cliEvents = [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = collect({ root, cachePath: path.join(root, 'stats.json'), now, request: hanging(cliEvents) });
+    await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(3000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(cliEvents, [], 'the CLI must not abort at the old 3s default');
+    mock.timers.tick(2000);
+    const result = await pending;
+    assert.deepEqual(cliEvents, [url]);
+    assert.equal(result.outcomes['example/slow'].version.ok, false);
+  } finally { mock.timers.reset(); }
+  const libEvents = [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = fetchStats({ manifests: [{ github_release: 'example/slow' }], cachePath: path.join(mkdtempSync(path.join(tmpdir(), 'timeout-lib-')), 'stats.json'), now, request: hanging(libEvents) });
+    await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(2999);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(libEvents, [], 'fetchStats keeps its 3s default');
+    mock.timers.tick(1);
+    const result = await pending;
+    assert.deepEqual(libEvents, [url]);
+    assert.equal(result.outcomes['example/slow'].version.ok, false);
+  } finally { mock.timers.reset(); }
 });
 
 test('same-repo prefixes share one tag scan and keep successes isolated from missing prefixes', async () => {

@@ -29,6 +29,21 @@ projects:
       - { kind: code, href: "https://github.com/Ztqing4Agents/dsh-skill-panel" }
       - { kind: npm, href: "https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel" }
       - { kind: releases, href: "https://github.com/Ztqing4Agents/dsh-skill-panel/releases" }
+  - id: dsh-notify
+    name: dsh-notify
+    kind: Plugin
+    icon: "/images/icons/dsh-notify.svg"
+    npm_package: '@ztqing4agents/dsh-notify'
+    summary:
+      en: "A native OS desktop notification plugin for DeepSeek Harness Desktop. Surfaces approval, completion, and error alerts via system notifications while respecting OS Focus and Do Not Disturb."
+      zh: "适用于 DeepSeek Harness 桌面端的原生系统通知插件，零外部依赖推送审批、完成与异常提醒，完整遵循系统专注与免打扰模式。"
+    tags:
+      en: [DeepSeek Harness, Notifications, Desktop]
+      zh: [DeepSeek Harness, 桌面通知, 跨平台]
+    actions:
+      - { kind: code, href: "https://github.com/Ztqing4Agents/dsh-notify" }
+      - { kind: npm, href: "https://www.npmjs.com/package/@ztqing4agents/dsh-notify" }
+      - { kind: releases, href: "https://github.com/Ztqing4Agents/dsh-notify/releases" }
   - id: folio-design
     name: folio-design
     kind: Skill
@@ -44,6 +59,7 @@ projects:
       - { kind: source, href: "https://github.com/Ztqing4Agents/Skills/tree/main/skills/folio-design" }
       - { kind: changelog, href: "https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/folio-design.md" }
     github_tag_prefix: { repo: "Ztqing4Agents/Skills", prefix: "folio-design/v" }
+    skillhub: "indiv-ztqing/folio-design"
   - id: dev-docs-standards
     name: dev-docs-standards
     kind: Skill
@@ -59,3 +75,4 @@ projects:
       - { kind: source, href: "https://github.com/Ztqing4Agents/Skills/tree/main/skills/dev-docs-standards" }
       - { kind: changelog, href: "https://github.com/Ztqing4Agents/Skills/blob/main/changelogs/dev-docs-standards.md" }
     github_tag_prefix: { repo: "Ztqing4Agents/Skills", prefix: "dev-docs-standards/v" }
+    skillhub: "indiv-ztqing/dev-docs-standards"
