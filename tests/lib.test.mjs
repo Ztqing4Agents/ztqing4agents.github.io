@@ -519,7 +519,7 @@ test('SkillHub downloads accept every documented field priority, including a rea
 test('SkillHub falls back to the keyword list only on 404 and matches slug plus namespace exactly', async () => {
   for (const [rows, expected] of [
     [[{ slug: 'folio-design', namespace: { handle: 'someone-else' }, downloads: 99 }, { slug: 'folio-design-extra', namespace: { handle: 'indiv-ztqing' }, downloads: 98 }, { slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, stats: { downloads: 42 } }], 42],
-    [[{ slug: 'folio-design', downloads: 7 }], 7],
+    [[{ slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, downloads: 7 }], 7],
   ]) {
     const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fallback-'));
     const file = path.join(dir, 'stats.json');
@@ -604,7 +604,7 @@ test('SkillHub failures isolate downloads, keep versions and cached counts, and 
     ['missing data.skills', response({ data: {} })],
     ['skills not array', response({ data: { skills: 'nope' } })],
     ['no exact row', response({ data: { skills: [{ slug: 'folio-design', namespace: { handle: 'other' }, downloads: 5 }] } })],
-    ['bad fallback count', response({ data: { skills: [{ slug: 'folio-design', downloads: -1 }] } })],
+    ['bad fallback count', response({ data: { skills: [{ slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, downloads: -1 }] } })],
   ]) {
     const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fallback-fail-'));
     const file = path.join(dir, 'stats.json');
@@ -728,6 +728,166 @@ test('SkillHub 404 list fallback uses the SkillHub budget and retries one timeou
   assert.deepEqual(failed.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '70ms deadline' } });
   assert.deepEqual(failed.updated[skillKey], { version: 'v1.2.10' });
   assert.equal(JSON.parse(readFileSync(failedFile, 'utf8')).packages[skillKey].downloads, undefined);
+});
+
+test('SkillHub 404 fallback only accepts an exact slug plus namespace.handle match and rejects missing handles', async () => {
+  const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
+  const priorCache = { schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } };
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-strict-'));
+  const file = path.join(dir, 'stats.json');
+  writeFileSync(file, JSON.stringify(priorCache));
+  const calls = [];
+  const logs = [];
+  const rows = [
+    { slug: 'folio-design', downloads: 5 },
+    { slug: 'folio-design', namespace: { handle: null }, downloads: 6 },
+    { slug: 'folio-design', namespace: {}, downloads: 7 },
+    { slug: 'folio-design', namespace: { handle: 'other' }, downloads: 8 },
+  ];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, log: (message) => logs.push(message), request: async (url) => {
+    if (url === skillTags) { calls.push('tags'); return response([{ name: 'folio-design/v1.2.10' }]); }
+    if (url === skillhubMain) { calls.push('main'); return response({}, false, 404); }
+    if (url === skillhubList) { calls.push('list'); return response({ data: { skills: rows } }); }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(calls, ['tags', 'main', 'list'], 'a missing or null handle is never retried');
+  assert.deepEqual(result.outcomes[skillKey].downloads, { ok: false, error: 'SkillHub skill not found' });
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.equal(saved.version.value, 'v1.2.10');
+  assert.deepEqual(saved.downloads, oldDownloads, 'loose rows never replace the cached count or write a fake zero');
+  assert.ok(logs.includes(`[stats] ${skillKey}.downloads: SkillHub skill not found; keeping any valid cached value`), JSON.stringify(logs));
+});
+
+test('SkillHub 404 fallback rejects duplicate exact matches as ambiguous and keeps the cached count', async () => {
+  const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
+  const priorCache = { schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } };
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-ambiguous-'));
+  const file = path.join(dir, 'stats.json');
+  writeFileSync(file, JSON.stringify(priorCache));
+  const urls = [];
+  const logs = [];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, log: (message) => logs.push(message), request: async (url) => {
+    urls.push(url);
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return response({}, false, 404);
+    if (url === skillhubList) {
+      return response({ data: { skills: [
+        { slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, downloads: 5 },
+        { slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, downloads: 6 },
+      ] } });
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, [skillTags, skillhubMain, skillhubList], 'an ambiguous list is never retried');
+  assert.deepEqual(result.outcomes[skillKey].downloads, { ok: false, error: 'Ambiguous SkillHub search response' });
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.equal(saved.version.value, 'v1.2.10');
+  assert.deepEqual(saved.downloads, oldDownloads, 'neither duplicate row is used and the cache survives');
+  assert.ok(logs.includes(`[stats] ${skillKey}.downloads: Ambiguous SkillHub search response; keeping any valid cached value`), JSON.stringify(logs));
+});
+
+test('SkillHub downloads run concurrently, cap in-flight requests at four and commit in manifest order', async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const waitFor = async (predicate, message) => {
+    for (let i = 0; i < 200 && !predicate(); i++) await flush();
+    assert.ok(predicate(), message);
+  };
+  const skillEntry = (slug) => ({ id: slug, github_tag_prefix: { repo: 'Ztqing4Agents/Skills', prefix: `${slug}/v` }, skillhub: `indiv-ztqing/${slug}` });
+  const keyOf = (slug) => `github:Ztqing4Agents/Skills#${slug}/v`;
+  // Two entries complete concurrently; the second resolves first but logging
+  // and outcome keys must still follow manifest order.
+  const dirA = mkdtempSync(path.join(tmpdir(), 'skillhub-concurrent-order-'));
+  const pendingA = new Map();
+  let inFlightA = 0, peakA = 0;
+  const logsA = [];
+  const resultA = fetchStats({
+    manifests: [skillEntry('alpha'), skillEntry('beta')],
+    cachePath: path.join(dirA, 'stats.json'),
+    now,
+    log: (message) => logsA.push(message),
+    request: async (url) => {
+      if (url === skillTags) return response([{ name: 'alpha/v1.0.0' }, { name: 'beta/v1.0.0' }]);
+      const match = /\/api\/v1\/skills\/([^?]+)\?namespace=indiv-ztqing$/.exec(url);
+      if (match) {
+        inFlightA++;
+        peakA = Math.max(peakA, inFlightA);
+        return new Promise((resolve) => pendingA.set(match[1], () => { inFlightA--; resolve(response({}, false, 500)); }));
+      }
+      throw new Error(`unexpected ${url}`);
+    },
+  });
+  await waitFor(() => pendingA.size === 2, 'both SkillHub requests start before either finishes');
+  assert.equal(peakA, 2, 'two SkillHub requests are in flight at the same time');
+  assert.deepEqual([...pendingA.keys()].sort(), ['alpha', 'beta']);
+  pendingA.get('beta')();
+  pendingA.delete('beta');
+  await flush();
+  assert.deepEqual(logsA, [], 'a finished entry is not logged before every request settles');
+  assert.equal(pendingA.has('alpha'), true, 'the second entry finished first while the first was still pending');
+  pendingA.get('alpha')();
+  pendingA.delete('alpha');
+  const settledA = await resultA;
+  assert.equal(peakA, 2);
+  assert.deepEqual(logsA, [
+    `[stats] ${keyOf('alpha')}.downloads: Invalid SkillHub response; keeping any valid cached value`,
+    `[stats] ${keyOf('beta')}.downloads: Invalid SkillHub response; keeping any valid cached value`,
+  ], 'failure logs follow manifest order, not completion order');
+  assert.deepEqual(Object.keys(settledA.outcomes), [keyOf('alpha'), keyOf('beta')], 'outcomes keys stay in manifest order');
+  for (const slug of ['alpha', 'beta']) {
+    assert.deepEqual(Object.keys(settledA.outcomes[keyOf(slug)]), ['version', 'downloads'], `${slug}: version before downloads`);
+    assert.deepEqual(settledA.outcomes[keyOf(slug)], { version: { ok: true }, downloads: { ok: false, error: 'Invalid SkillHub response' } });
+  }
+  assert.deepEqual(Object.keys(settledA.updated), [keyOf('alpha'), keyOf('beta')], 'updated keys stay in manifest order');
+  assert.deepEqual(settledA.updated[keyOf('alpha')], { version: 'v1.0.0' });
+  // Six entries: only four may be in flight at once, then the remaining two run.
+  const slugs = ['s0', 's1', 's2', 's3', 's4', 's5'];
+  const dirB = mkdtempSync(path.join(tmpdir(), 'skillhub-concurrent-cap-'));
+  const startedB = [];
+  const pendingB = new Map();
+  let inFlightB = 0, peakB = 0;
+  const logsB = [];
+  const resultB = fetchStats({
+    manifests: slugs.map(skillEntry),
+    cachePath: path.join(dirB, 'stats.json'),
+    now,
+    log: (message) => logsB.push(message),
+    request: async (url) => {
+      if (url === skillTags) return response(slugs.map((slug) => ({ name: `${slug}/v1.0.0` })));
+      const match = /\/api\/v1\/skills\/([^?]+)\?namespace=indiv-ztqing$/.exec(url);
+      if (match) {
+        const slug = match[1];
+        startedB.push(slug);
+        inFlightB++;
+        peakB = Math.max(peakB, inFlightB);
+        return new Promise((resolve) => pendingB.set(slug, () => {
+          pendingB.delete(slug);
+          inFlightB--;
+          resolve(response({ skill: { slug, stats: { downloads: Number(slug.slice(1)) + 1 } }, namespace: { handle: 'indiv-ztqing' } }));
+        }));
+      }
+      throw new Error(`unexpected ${url}`);
+    },
+  });
+  await waitFor(() => pendingB.size === 4, 'four requests are in flight before any fifth starts');
+  assert.deepEqual(startedB, ['s0', 's1', 's2', 's3'], 'only the first four entries start');
+  assert.equal(peakB, 4, 'the in-flight peak is capped at four, never six');
+  for (const resolve of [...pendingB.values()]) resolve();
+  await waitFor(() => startedB.length === 6, 'the remaining entries start as workers free up');
+  assert.equal(peakB, 4, 'the peak stays at four after the first wave finishes');
+  assert.deepEqual([...pendingB.keys()].sort(), ['s4', 's5']);
+  for (const resolve of [...pendingB.values()]) resolve();
+  const settledB = await resultB;
+  assert.equal(peakB, 4);
+  assert.deepEqual(startedB, slugs, 'every entry runs exactly once in manifest order');
+  assert.deepEqual(logsB, []);
+  assert.deepEqual(Object.keys(settledB.outcomes), slugs.map(keyOf));
+  assert.deepEqual(Object.keys(settledB.updated), slugs.map(keyOf));
+  for (const [index, slug] of slugs.entries()) {
+    assert.deepEqual(settledB.outcomes[keyOf(slug)], { version: { ok: true }, downloads: { ok: true } });
+    assert.deepEqual(settledB.updated[keyOf(slug)], { version: 'v1.0.0', downloads: index + 1 });
+  }
 });
 
 test('SkillHub is bounded by skillhubTimeoutMs per attempt while other sources keep timeoutMs', async () => {

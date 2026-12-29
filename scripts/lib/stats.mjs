@@ -21,6 +21,8 @@ const deadlineLabel = (ms) => (Number.isInteger(ms) && ms > 0 && ms % 1000 === 0
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
 const SKILLHUB = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** Maximum number of SkillHub requests in flight at once. */
+const SKILLHUB_CONCURRENCY = 4;
 
 /** Compare two strict numeric semver strings; tolerance is for caller validation only. */
 export function compareSemver(a, b) {
@@ -200,8 +202,9 @@ function validNpmName(name) {
  * 20000ms) and retry once, with a fresh full deadline, when a request times out
  * or `request` rejects with a network error. HTTP non-200 responses (other than
  * the 404 list fallback) and invalid payloads are never retried. A field is
- * committed only after all its requests succeed. Returns per-field outcomes
- * rather than throwing on remote/cache errors.
+ * committed only after all its requests succeed. SkillHub downloads are
+ * fetched with bounded concurrency (up to 4 in flight) and committed in manifest
+ * order. Returns per-field outcomes rather than throwing on remote/cache errors.
  */
 export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, skillhubTimeoutMs = 8000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
   const packages = [], releases = new Map(), tagsByRepo = new Map(), skillhubs = new Map();
@@ -373,7 +376,11 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     if (status === 404) {
       const list = await getSkillhubJson(`https://api.skillhub.cn/api/skills?page=1&pageSize=20&keyword=${encodeURIComponent(slug)}`);
       if (list.status !== 200 || !isObject(list.value) || !Array.isArray(list.value.data?.skills)) throw new Error('Invalid SkillHub search response');
-      const row = list.value.data.skills.find((candidate) => isObject(candidate) && candidate.slug === slug && (candidate.namespace?.handle == null || candidate.namespace.handle === namespace));
+      const exact = list.value.data.skills.filter(
+        (candidate) => isObject(candidate) && candidate.slug === slug && candidate.namespace?.handle === namespace,
+      );
+      if (exact.length > 1) throw new Error('Ambiguous SkillHub search response');
+      const row = exact[0];
       if (!row) throw new Error('SkillHub skill not found');
       const downloads = row.downloads ?? row.stats?.downloads;
       if (!isCount(downloads)) throw new Error('Invalid SkillHub downloads');
@@ -385,15 +392,32 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     if (!isCount(downloads)) throw new Error('Invalid SkillHub downloads');
     return downloads;
   };
-  for (const [key, target] of skillhubs) {
+  // Bounded worker pool: at most SKILLHUB_CONCURRENCY requests in flight. Each
+  // result stays at its manifest index so commits and logs keep manifest order.
+  const skillhubEntries = [...skillhubs.entries()];
+  const results = new Array(skillhubEntries.length);
+  let nextSkillhub = 0;
+  const worker = async () => {
+    while (nextSkillhub < skillhubEntries.length) {
+      const index = nextSkillhub++;
+      const [, target] = skillhubEntries[index];
+      try {
+        results[index] = { ok: true, downloads: await getSkillhubDownloads(target) };
+      } catch (error) {
+        results[index] = { ok: false, error: error.message };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SKILLHUB_CONCURRENCY, skillhubEntries.length) }, worker));
+  for (const [index, [key]] of skillhubEntries.entries()) {
+    const result = results[index];
     if (!outcomes[key]) outcomes[key] = {};
-    try {
-      const downloads = await getSkillhubDownloads(target);
-      success[key] = { ...success[key], downloads };
+    if (result.ok) {
+      success[key] = { ...success[key], downloads: result.downloads };
       outcomes[key].downloads = { ok: true };
-    } catch (error) {
-      outcomes[key].downloads = { ok: false, error: error.message };
-      log(`[stats] ${key}.downloads: ${error.message}; keeping any valid cached value`);
+    } else {
+      outcomes[key].downloads = { ok: false, error: result.error };
+      log(`[stats] ${key}.downloads: ${result.error}; keeping any valid cached value`);
     }
   }
   const next = mergeStats(previous, success, current);
