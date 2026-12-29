@@ -781,7 +781,7 @@ test('SkillHub is bounded by skillhubTimeoutMs per attempt while other sources k
   } finally { mock.timers.reset(); }
 });
 
-test('SkillHub keeps its own long budget per attempt: CLI passes 15s and fetchStats defaults to 8s', async () => {
+test('SkillHub keeps its own long budget per attempt: CLI passes 20s and fetchStats defaults to 8s', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'skillhub-cli-budget-'));
   mkdirSync(path.join(root, 'data'), { recursive: true });
   writeFileSync(path.join(root, 'data/projects.yml'), [
@@ -811,23 +811,20 @@ test('SkillHub keeps its own long budget per attempt: CLI passes 15s and fetchSt
     mock.timers.tick(5000);
     await flush();
     assert.deepEqual(cliEvents, ['attempt'], 'the CLI 5s source budget does not abort SkillHub');
-    mock.timers.tick(4999);
-    await flush();
-    assert.deepEqual(cliEvents, ['attempt'], 'SkillHub is not aborted one millisecond before 10s');
-    mock.timers.tick(5000);
-    await flush();
-    assert.deepEqual(cliEvents, ['attempt'], 'SkillHub waits its full 15s budget');
-    mock.timers.tick(1);
-    await flush();
-    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'a timeout retries once immediately');
     mock.timers.tick(14999);
     await flush();
-    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'the retry gets a fresh full deadline');
+    assert.deepEqual(cliEvents, ['attempt'], 'SkillHub is not aborted one millisecond before 20s');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'a timeout at 20s retries once immediately');
+    mock.timers.tick(19999);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'the retry gets a fresh full 20s deadline');
     mock.timers.tick(1);
     await flush();
     assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt', 'abort']);
     const result = await pending;
-    assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '15s deadline' } });
+    assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '20s deadline' } });
     assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
     const saved = JSON.parse(readFileSync(path.join(root, 'stats.json'), 'utf8')).packages[skillKey];
     assert.equal(saved.version.value, 'v1.2.10');

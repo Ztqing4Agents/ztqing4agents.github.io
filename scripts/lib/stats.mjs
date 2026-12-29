@@ -16,7 +16,7 @@ const markTransient = (error) => {
   return error;
 };
 const isTransient = (error) => error !== null && typeof error === 'object' && transientFailures.has(error);
-/** Whole-second budgets stay readable ("15s"); finer budgets keep milliseconds ("150ms"). */
+/** Whole-second budgets stay readable ("20s"); finer budgets keep milliseconds ("150ms"). */
 const deadlineLabel = (ms) => (Number.isInteger(ms) && ms > 0 && ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`);
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
@@ -197,7 +197,7 @@ function validNpmName(name) {
  * (including their body reads) each get a `timeoutMs` deadline (default 3000ms).
  * SkillHub requests, main endpoint and 404 fallback list alike, use an
  * independent `skillhubTimeoutMs` budget (default 8000ms; the CLI passes
- * 15000ms) and retry once, with a fresh full deadline, when a request times out
+ * 20000ms) and retry once, with a fresh full deadline, when a request times out
  * or `request` rejects with a network error. HTTP non-200 responses (other than
  * the 404 list fallback) and invalid payloads are never retried. A field is
  * committed only after all its requests succeed. Returns per-field outcomes

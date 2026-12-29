@@ -6,8 +6,8 @@ import { load, JSON_SCHEMA } from 'js-yaml';
 import path from 'node:path';
 import { fetchStats } from './lib/stats.mjs';
 
-// npm/GitHub keep the 5s CLI budget; SkillHub gets an independent 15s budget.
-export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 5000, skillhubTimeoutMs = 15000 } = {}) {
+// npm/GitHub keep the 5s CLI budget; SkillHub gets an independent 20s budget.
+export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 5000, skillhubTimeoutMs = 20000 } = {}) {
   const logs = [];
   const log = (message) => { logs.push(message); console.error(message); };
   try {
