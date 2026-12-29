@@ -581,11 +581,13 @@ test('SkillHub failures isolate downloads, keep versions and cached counts, and 
     const file = path.join(dir, 'stats.json');
     writeFileSync(file, JSON.stringify(priorCache));
     const logs = [];
+    let mainCalls = 0;
     const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, log: (message) => logs.push(message), request: async (url) => {
       if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
-      if (url === skillhubMain) return response(body);
+      if (url === skillhubMain) { mainCalls++; return response(body); }
       throw new Error(`unexpected ${url}`);
     } });
+    assert.equal(mainCalls, 1, `${label}: invalid SkillHub data is never retried`);
     assert.equal(result.outcomes[skillKey].version.ok, true, label);
     assert.equal(result.outcomes[skillKey].downloads.ok, false, label);
     assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' }, label);
@@ -607,12 +609,14 @@ test('SkillHub failures isolate downloads, keep versions and cached counts, and 
     const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-fallback-fail-'));
     const file = path.join(dir, 'stats.json');
     writeFileSync(file, JSON.stringify(priorCache));
+    const calls = [];
     const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
       if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
-      if (url === skillhubMain) return response({}, false, 404);
-      if (url === skillhubList) return listResponse;
+      if (url === skillhubMain) { calls.push('main'); return response({}, false, 404); }
+      if (url === skillhubList) { calls.push('list'); return listResponse; }
       throw new Error(`unexpected ${url}`);
     } });
+    assert.deepEqual(calls, ['main', 'list'], `${label}: 404 falls back once and invalid list data is never retried`);
     assert.equal(result.outcomes[skillKey].version.ok, true, label);
     assert.equal(result.outcomes[skillKey].downloads.ok, false, label);
     assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' }, label);
@@ -633,24 +637,260 @@ test('SkillHub failures isolate downloads, keep versions and cached counts, and 
   assert.equal(savedFresh.downloads, undefined, 'no fake zero is written for a failed download count');
 });
 
-test('SkillHub timeouts fail only downloads while the shared tag version still commits', async () => {
+test('SkillHub main request retries once after a timeout and merges downloads with the version', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-retry-'));
+  const file = path.join(dir, 'stats.json');
+  const urls = [];
+  const logs = [];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, timeoutMs: 30, skillhubTimeoutMs: 80, log: (message) => logs.push(message), request: async (url, { signal }) => {
+    urls.push(url);
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) {
+      if (urls.filter((seen) => seen === skillhubMain).length === 1) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+      return response({ skill: { slug: 'folio-design', stats: { downloads: 1500 } }, namespace: { handle: 'indiv-ztqing' } });
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, [skillTags, skillhubMain, skillhubMain]);
+  assert.ok(result.written, JSON.stringify(result.outcomes));
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: 1500 });
+  assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: true } });
+  assert.deepEqual(logs, [], 'no failure is logged once the retry succeeds');
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.deepEqual(saved.version, { value: 'v1.2.10', fetchedAt: now.toISOString() });
+  assert.deepEqual(saved.downloads, { value: 1500, fetchedAt: now.toISOString() });
+});
+
+test('SkillHub retries one network exception and surfaces the last error when both attempts fail', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-network-'));
+  const file = path.join(dir, 'stats.json');
+  let attempts = 0;
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, request: async (url) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) {
+      attempts++;
+      if (attempts === 1) throw new TypeError('fetch failed: ECONNRESET');
+      return response({ skill: { slug: 'folio-design', stats: { downloads: 42 } }, namespace: { handle: 'indiv-ztqing' } });
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(attempts, 2, 'a request exception is retried exactly once');
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: 42 });
+  assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: true } });
+  const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
+  writeFileSync(file, JSON.stringify({ schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } }));
+  const failures = [];
+  const logs = [];
+  const failed = await fetchStats({ manifests: [skillManifest], cachePath: file, now, log: (message) => logs.push(message), request: async (url) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) { failures.push(url); throw new Error(`fetch failed #${failures.length}`); }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(failures.length, 2, 'two network failures exhaust the single retry');
+  assert.deepEqual(failed.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: 'fetch failed #2' } });
+  assert.deepEqual(failed.updated[skillKey], { version: 'v1.2.10' });
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.equal(saved.version.value, 'v1.2.10');
+  assert.deepEqual(saved.downloads, oldDownloads);
+  assert.ok(logs.includes(`[stats] ${skillKey}.downloads: fetch failed #2; keeping any valid cached value`), JSON.stringify(logs));
+});
+
+test('SkillHub 404 list fallback uses the SkillHub budget and retries one timeout', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-list-retry-'));
+  const file = path.join(dir, 'stats.json');
+  const urls = [];
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, timeoutMs: 30, skillhubTimeoutMs: 80, request: async (url, { signal }) => {
+    urls.push(url);
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return response({}, false, 404);
+    if (url === skillhubList) {
+      if (urls.filter((seen) => seen === skillhubList).length === 1) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+      return response({ data: { skills: [{ slug: 'folio-design', namespace: { handle: 'indiv-ztqing' }, stats: { downloads: 42 } }] } });
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(urls, [skillTags, skillhubMain, skillhubList, skillhubList]);
+  assert.ok(result.written, JSON.stringify(result.outcomes));
+  assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10', downloads: 42 });
+  assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: true } });
+  const failedFile = path.join(dir, 'failed.json');
+  let listAttempts = 0;
+  const failed = await fetchStats({ manifests: [skillManifest], cachePath: failedFile, now, timeoutMs: 20, skillhubTimeoutMs: 70, request: async (url, { signal }) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return response({}, false, 404);
+    if (url === skillhubList) {
+      listAttempts++;
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    }
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.equal(listAttempts, 2, 'a timed-out fallback list is retried exactly once');
+  assert.deepEqual(failed.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '70ms deadline' } });
+  assert.deepEqual(failed.updated[skillKey], { version: 'v1.2.10' });
+  assert.equal(JSON.parse(readFileSync(failedFile, 'utf8')).packages[skillKey].downloads, undefined);
+});
+
+test('SkillHub is bounded by skillhubTimeoutMs per attempt while other sources keep timeoutMs', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-budget-'));
+  const file = path.join(dir, 'stats.json');
+  const events = [];
+  const request = async (url, { signal }) => {
+    if (url === 'https://api.github.com/repos/example/slow/releases/latest') {
+      events.push('release:start');
+      return new Promise((_, reject) => signal.addEventListener('abort', () => { events.push('release:abort'); reject(new Error('aborted')); }, { once: true }));
+    }
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) {
+      events.push('skillhub:start');
+      return new Promise((_, reject) => signal.addEventListener('abort', () => { events.push('skillhub:abort'); reject(new Error('aborted')); }, { once: true }));
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = fetchStats({ manifests: [{ github_release: 'example/slow' }, skillManifest], cachePath: file, now, timeoutMs: 50, skillhubTimeoutMs: 150, request });
+    await flush();
+    assert.deepEqual(events, ['release:start']);
+    mock.timers.tick(49);
+    await flush();
+    assert.deepEqual(events, ['release:start'], 'no source aborts before its own budget');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(events, ['release:start', 'release:abort', 'skillhub:start'], 'the ordinary source aborts at 50ms while SkillHub starts');
+    mock.timers.tick(50);
+    await flush();
+    assert.deepEqual(events, ['release:start', 'release:abort', 'skillhub:start'], 'SkillHub is not aborted at the ordinary 50ms budget');
+    mock.timers.tick(99);
+    await flush();
+    assert.deepEqual(events, ['release:start', 'release:abort', 'skillhub:start'], 'SkillHub is not aborted one millisecond before 150ms');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(events, ['release:start', 'release:abort', 'skillhub:start', 'skillhub:abort', 'skillhub:start'], 'SkillHub aborts at 150ms and retries immediately');
+    mock.timers.tick(149);
+    await flush();
+    assert.equal(events.length, 5, 'the retry is still waiting inside its fresh full 150ms budget');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(events.slice(5), ['skillhub:abort']);
+    const result = await pending;
+    assert.deepEqual(result.outcomes['example/slow'].version, { ok: false, error: '50ms deadline' });
+    assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '150ms deadline' } });
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).packages[skillKey].downloads, undefined);
+  } finally { mock.timers.reset(); }
+});
+
+test('SkillHub keeps its own long budget per attempt: CLI passes 15s and fetchStats defaults to 8s', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'skillhub-cli-budget-'));
+  mkdirSync(path.join(root, 'data'), { recursive: true });
+  writeFileSync(path.join(root, 'data/projects.yml'), [
+    'projects:',
+    '  - id: folio-design',
+    '    github_tag_prefix:',
+    '      repo: "Ztqing4Agents/Skills"',
+    '      prefix: "folio-design/v"',
+    '    skillhub: "indiv-ztqing/folio-design"',
+    '',
+  ].join('\n'));
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const handler = (events) => async (url, { signal }) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) {
+      events.push('attempt');
+      return new Promise((_, reject) => signal.addEventListener('abort', () => { events.push('abort'); reject(new Error('aborted')); }, { once: true }));
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const cliEvents = [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = collect({ root, cachePath: path.join(root, 'stats.json'), now, request: handler(cliEvents) });
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt'], 'the SkillHub request starts after the tag scan');
+    mock.timers.tick(5000);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt'], 'the CLI 5s source budget does not abort SkillHub');
+    mock.timers.tick(4999);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt'], 'SkillHub is not aborted one millisecond before 10s');
+    mock.timers.tick(5000);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt'], 'SkillHub waits its full 15s budget');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'a timeout retries once immediately');
+    mock.timers.tick(14999);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt'], 'the retry gets a fresh full deadline');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(cliEvents, ['attempt', 'abort', 'attempt', 'abort']);
+    const result = await pending;
+    assert.deepEqual(result.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '15s deadline' } });
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+    const saved = JSON.parse(readFileSync(path.join(root, 'stats.json'), 'utf8')).packages[skillKey];
+    assert.equal(saved.version.value, 'v1.2.10');
+    assert.equal(saved.downloads, undefined, 'no fake zero is written');
+  } finally { mock.timers.reset(); }
+  const libEvents = [];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = fetchStats({ manifests: [skillManifest], cachePath: path.join(mkdtempSync(path.join(tmpdir(), 'skillhub-lib-budget-')), 'stats.json'), now, request: handler(libEvents) });
+    await flush();
+    mock.timers.tick(7999);
+    await flush();
+    assert.deepEqual(libEvents, ['attempt'], 'fetchStats defaults SkillHub to 8s');
+    mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(libEvents, ['attempt', 'abort', 'attempt']);
+    mock.timers.tick(7999);
+    await flush();
+    assert.deepEqual(libEvents, ['attempt', 'abort', 'attempt'], 'the retry does not share the first attempt deadline');
+    mock.timers.tick(1);
+    await flush();
+    const result = await pending;
+    assert.deepEqual(libEvents, ['attempt', 'abort', 'attempt', 'abort']);
+    assert.deepEqual(result.outcomes[skillKey].downloads, { ok: false, error: '8s deadline' });
+    assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
+  } finally { mock.timers.reset(); }
+});
+
+test('SkillHub timeouts retry once, then fail only downloads while the shared tag version still commits', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'skillhub-timeout-'));
   const file = path.join(dir, 'stats.json');
   const oldDownloads = { value: 77, fetchedAt: '2026-12-24T00:00:00.000Z' };
   writeFileSync(file, JSON.stringify({ schema: 1, packages: { [skillKey]: { version: { value: 'v1.2.9', fetchedAt: '2026-12-24T00:00:00.000Z' }, downloads: oldDownloads } } }));
-  let aborted = false;
+  let attempts = 0;
+  const logs = [];
   const start = Date.now();
-  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, timeoutMs: 80, request: async (url, { signal }) => {
+  const result = await fetchStats({ manifests: [skillManifest], cachePath: file, now, timeoutMs: 40, skillhubTimeoutMs: 90, log: (message) => logs.push(message), request: async (url, { signal }) => {
     if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
-    if (url === skillhubMain) return new Promise((_, reject) => signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }, { once: true }));
+    if (url === skillhubMain) {
+      attempts++;
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    }
     throw new Error(`unexpected ${url}`);
   } });
-  assert.equal(aborted, true);
-  assert.ok(Date.now() - start < 1500);
+  assert.equal(attempts, 2, 'a timed-out SkillHub request is retried exactly once');
+  assert.ok(Date.now() - start < 1500, 'the small skillhubTimeoutMs is honored, not the 8s default');
   assert.equal(result.outcomes[skillKey].version.ok, true);
-  assert.equal(result.outcomes[skillKey].downloads.ok, false);
+  assert.deepEqual(result.outcomes[skillKey].downloads, { ok: false, error: '90ms deadline' });
   assert.deepEqual(result.updated[skillKey], { version: 'v1.2.10' });
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).packages[skillKey].downloads, oldDownloads);
+  const saved = JSON.parse(readFileSync(file, 'utf8')).packages[skillKey];
+  assert.equal(saved.version.value, 'v1.2.10');
+  assert.deepEqual(saved.downloads, oldDownloads, 'the cached count survives; no fake zero overwrites it');
+  assert.ok(logs.includes(`[stats] ${skillKey}.downloads: 90ms deadline; keeping any valid cached value`), JSON.stringify(logs));
+  assert.ok(!logs.some((line) => line.includes('.version:')), 'the tag scan still succeeds');
+  const freshFile = path.join(dir, 'fresh.json');
+  const fresh = await fetchStats({ manifests: [skillManifest], cachePath: freshFile, now, timeoutMs: 30, skillhubTimeoutMs: 60, request: async (url, { signal }) => {
+    if (url === skillTags) return response([{ name: 'folio-design/v1.2.10' }]);
+    if (url === skillhubMain) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    throw new Error(`unexpected ${url}`);
+  } });
+  assert.deepEqual(fresh.outcomes[skillKey], { version: { ok: true }, downloads: { ok: false, error: '60ms deadline' } });
+  assert.deepEqual(fresh.updated[skillKey], { version: 'v1.2.10' });
+  assert.equal(JSON.parse(readFileSync(freshFile, 'utf8')).packages[skillKey].downloads, undefined, 'a fresh cache never receives a fake zero');
 });
 
 test('SkillHub downloads are attempted independently when the shared GitHub version fails', async () => {
@@ -704,7 +944,7 @@ test('stats CLI defaults to a 5s deadline while fetchStats keeps its 3s default'
     mock.timers.tick(2000);
     const result = await pending;
     assert.deepEqual(cliEvents, [url]);
-    assert.equal(result.outcomes['example/slow'].version.ok, false);
+    assert.deepEqual(result.outcomes['example/slow'].version, { ok: false, error: '5s deadline' }, 'the timeout message reports the CLI budget');
   } finally { mock.timers.reset(); }
   const libEvents = [];
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -717,7 +957,7 @@ test('stats CLI defaults to a 5s deadline while fetchStats keeps its 3s default'
     mock.timers.tick(1);
     const result = await pending;
     assert.deepEqual(libEvents, [url]);
-    assert.equal(result.outcomes['example/slow'].version.ok, false);
+    assert.deepEqual(result.outcomes['example/slow'].version, { ok: false, error: '3s deadline' }, 'the timeout message reports the library default budget');
   } finally { mock.timers.reset(); }
 });
 

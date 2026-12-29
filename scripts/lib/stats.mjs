@@ -8,6 +8,16 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 export const isoDate = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) && !Number.isNaN(Date.parse(value));
 export const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+// Only deadline aborts and rejections from request() are transient. The marker
+// lives outside the error object so native errors stay untouched and identical.
+const transientFailures = new WeakSet();
+const markTransient = (error) => {
+  if (error !== null && typeof error === 'object') transientFailures.add(error);
+  return error;
+};
+const isTransient = (error) => error !== null && typeof error === 'object' && transientFailures.has(error);
+/** Whole-second budgets stay readable ("15s"); finer budgets keep milliseconds ("150ms"). */
+const deadlineLabel = (ms) => (Number.isInteger(ms) && ms > 0 && ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`);
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 const PREFIX = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+v$/;
 const SKILLHUB = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -183,11 +193,17 @@ function validNpmName(name) {
 }
 
 /**
- * Fetch at most two fields per distinct valid package. Request and body share a
- * 3000ms deadline; a field is committed only after all its requests succeed.
- * Returns per-field outcomes rather than throwing on remote/cache errors.
+ * Fetch at most two fields per distinct valid package. npm and GitHub requests
+ * (including their body reads) each get a `timeoutMs` deadline (default 3000ms).
+ * SkillHub requests, main endpoint and 404 fallback list alike, use an
+ * independent `skillhubTimeoutMs` budget (default 8000ms; the CLI passes
+ * 15000ms) and retry once, with a fresh full deadline, when a request times out
+ * or `request` rejects with a network error. HTTP non-200 responses (other than
+ * the 404 list fallback) and invalid payloads are never retried. A field is
+ * committed only after all its requests succeed. Returns per-field outcomes
+ * rather than throwing on remote/cache errors.
  */
-export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
+export async function fetchStats({ manifests, cachePath, now = new Date(), request = globalThis.fetch, timeoutMs = 3000, skillhubTimeoutMs = 8000, log = console.error, githubToken = process.env.GITHUB_TOKEN }) {
   const packages = [], releases = new Map(), tagsByRepo = new Map(), skillhubs = new Map();
   const add = (key, value) => { if (!key.includes(value)) key.push(value); };
   for (const item of manifests) {
@@ -226,13 +242,21 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     }
   } catch (error) { cacheUsable = false; protectedBytes = error.code === 'ENOENT' ? null : true; outcomes.cache = { ok: false, error: error.message }; log(`[stats] Existing cache preserved: ${error.message}`); }
 
-  async function getJson(url, headers = {}) {
+  async function getJson(url, headers = {}, budgetMs = timeoutMs) {
     const controller = new AbortController();
-    let timer;
-    const deadline = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('3s deadline')); }, timeoutMs); });
+    let timer, timeoutError = null;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timeoutError = markTransient(new Error(`${deadlineLabel(budgetMs)} deadline`));
+        controller.abort();
+        reject(timeoutError);
+      }, budgetMs);
+    });
     try {
       return await Promise.race([(async () => {
-        const response = await request(url, { signal: controller.signal, headers });
+        let response;
+        try { response = await request(url, { signal: controller.signal, headers }); }
+        catch (error) { throw timeoutError ?? markTransient(error); }
         if (response?.error) throw new Error(`Request failed: ${response.error.message ?? response.error}`);
         const status = response?.status;
         if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error(`Invalid HTTP status: ${String(status)}`);
@@ -241,7 +265,9 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
           return { status, value: null };
         }
         if (typeof response.json !== 'function') throw new Error('Response body unavailable');
-        const value = await Promise.race([response.json(), deadline]);
+        let value;
+        try { value = await Promise.race([response.json(), deadline]); }
+        catch (error) { throw timeoutError ?? error; }
         return { status, value };
       })(), deadline]);
     } finally { clearTimeout(timer); controller.abort(); }
@@ -333,10 +359,19 @@ export async function fetchStats({ manifests, cachePath, now = new Date(), reque
     }
   }
   const skillhubHeaders = { Accept: 'application/json', 'User-Agent': 'ztqing4agents-site/1.0.0' };
+  const getSkillhubJson = async (url) => {
+    const once = () => getJson(url, skillhubHeaders, skillhubTimeoutMs);
+    try {
+      return await once();
+    } catch (error) {
+      if (!isTransient(error)) throw error;
+      return await once();
+    }
+  };
   const getSkillhubDownloads = async ({ namespace, slug }) => {
-    const { status, value } = await getJson(`https://api.skillhub.cn/api/v1/skills/${encodeURIComponent(slug)}?namespace=${encodeURIComponent(namespace)}`, skillhubHeaders);
+    const { status, value } = await getSkillhubJson(`https://api.skillhub.cn/api/v1/skills/${encodeURIComponent(slug)}?namespace=${encodeURIComponent(namespace)}`);
     if (status === 404) {
-      const list = await getJson(`https://api.skillhub.cn/api/skills?page=1&pageSize=20&keyword=${encodeURIComponent(slug)}`, skillhubHeaders);
+      const list = await getSkillhubJson(`https://api.skillhub.cn/api/skills?page=1&pageSize=20&keyword=${encodeURIComponent(slug)}`);
       if (list.status !== 200 || !isObject(list.value) || !Array.isArray(list.value.data?.skills)) throw new Error('Invalid SkillHub search response');
       const row = list.value.data.skills.find((candidate) => isObject(candidate) && candidate.slug === slug && (candidate.namespace?.handle == null || candidate.namespace.handle === namespace));
       if (!row) throw new Error('SkillHub skill not found');

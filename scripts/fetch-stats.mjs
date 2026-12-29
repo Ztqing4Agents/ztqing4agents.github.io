@@ -6,12 +6,13 @@ import { load, JSON_SCHEMA } from 'js-yaml';
 import path from 'node:path';
 import { fetchStats } from './lib/stats.mjs';
 
-export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 5000 } = {}) {
+// npm/GitHub keep the 5s CLI budget; SkillHub gets an independent 15s budget.
+export async function run({ root = path.resolve(import.meta.dirname, '..'), cachePath = process.env.STATS_CACHE_PATH || '', now = new Date(), request = globalThis.fetch, timeoutMs = 5000, skillhubTimeoutMs = 15000 } = {}) {
   const logs = [];
   const log = (message) => { logs.push(message); console.error(message); };
   try {
     const manifest = load(readFileSync(path.join(root, 'data/projects.yml'), 'utf8'), { schema: JSON_SCHEMA });
-    return await fetchStats({ manifests: Array.isArray(manifest?.projects) ? manifest.projects : [], cachePath: cachePath || path.join(root, '.cache/stats.json'), now, request, timeoutMs, log });
+    return await fetchStats({ manifests: Array.isArray(manifest?.projects) ? manifest.projects : [], cachePath: cachePath || path.join(root, '.cache/stats.json'), now, request, timeoutMs, skillhubTimeoutMs, log });
   } catch (error) {
     const message = `[stats] Manifest/cache read failed; existing cache preserved: ${error.message}`;
     log(message);
