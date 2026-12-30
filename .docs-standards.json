@@ -1,0 +1,11 @@
+{
+  "whitelist": [
+    "README.md",
+    "AGENTS.md",
+    "spec.md",
+    "reference.md"
+  ],
+  "changelogFiles": [],
+  "workDir": null,
+  "descriptionSource": null
+}

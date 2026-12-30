@@ -1,5 +1,5 @@
 /* Organization layout and shared controls. FOLIO remains the source of tokens. */
-/* Match ztqing4sci.github.io: 24px–32px above, 40px–64px below the 2×2 grid. */
+/* Match ztqing4sci.github.io: 24px–32px above, 40px–64px below the two-column projects grid. */
 .projects-grid { padding-top: clamp(1.5rem, 3vw, 2rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
 .header-left { min-width: 0; }
 @media (max-width: 340px) {
